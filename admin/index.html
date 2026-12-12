@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Admin - Jennifer. G</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="/favicon.ico">
+</head>
+<body>
+  <div class="admin-layout">
+    <header class="admin-header">
+      <div class="admin-header-inner">
+        <a href="/admin/" class="admin-logo">Jennifer. G <span>Admin</span></a>
+        <nav class="admin-nav">
+          <a href="/admin/" class="active">Projects</a>
+          <button id="logoutBtn" class="btn btn-ghost btn-sm">Log out</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <!-- Loading state -->
+      <div id="loadingState" class="loading-state">
+        <span class="spinner"></span>
+      </div>
+
+      <!-- Projects list view -->
+      <div id="projectsView" hidden>
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Projects</h1>
+            <p class="page-subtitle" id="projectCount">0 projects</p>
+          </div>
+          <button id="newProjectBtn" class="btn btn-primary">+ New Project</button>
+        </div>
+        <div id="projectsList" class="project-grid"></div>
+      </div>
+
+      <!-- Project editor view -->
+      <div id="editorView" hidden>
+        <a href="#" class="back-link" id="backToProjects">← Back to projects</a>
+        <div class="page-header">
+          <h1 class="page-title" id="editorTitle">New Project</h1>
+          <div style="display: flex; gap: 12px;">
+            <button id="deleteProjectBtn" class="btn btn-ghost" hidden>Delete</button>
+            <button id="saveProjectBtn" class="btn btn-primary">Save Changes</button>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <button type="button" class="tab active" data-tab="details">Details</button>
+          <button type="button" class="tab" data-tab="photos" id="photosTab">Photos (0)</button>
+        </div>
+
+        <!-- Details tab -->
+        <div id="detailsPanel">
+          <div class="card">
+            <h2 class="card-title">Project Details</h2>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="projectName">Project Name *</label>
+                <input id="projectName" type="text" class="form-input" placeholder="e.g., Ghim Moh">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="projectLocation">Location *</label>
+                <input id="projectLocation" type="text" class="form-input" placeholder="e.g., Singapore">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="projectType">Project Type</label>
+                <select id="projectType" class="form-select">
+                  <option value="hdb">HDB</option>
+                  <option value="condo">Condo</option>
+                  <option value="landed">Landed</option>
+                  <option value="commercial">Commercial</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="projectStatus">Status</label>
+                <select id="projectStatus" class="form-select">
+                  <option value="in_progress">In Progress</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mt-4">
+            <h2 class="card-title">Story Fields</h2>
+            <p class="text-muted mb-4" style="font-size: 14px;">These help our content assistant draft social media scripts. Use the mic button to dictate.</p>
+
+            <div class="form-group">
+              <label class="form-label" for="storyDifficultRequest">The Difficult Request</label>
+              <div class="textarea-with-mic">
+                <textarea id="storyDifficultRequest" class="form-textarea" placeholder="What did the client ask for that seemed impossible?" rows="3"></textarea>
+                <button type="button" class="mic-btn" data-field="storyDifficultRequest" title="Start voice input">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" x2="12" y1="19" y2="22"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="storyConstraints">Main Constraints</label>
+              <div class="textarea-with-mic">
+                <textarea id="storyConstraints" class="form-textarea" placeholder="What made this project challenging? (space, budget, timeline, structural...)" rows="3"></textarea>
+                <button type="button" class="mic-btn" data-field="storyConstraints" title="Start voice input">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" x2="12" y1="19" y2="22"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="storySolution">Your Solution</label>
+              <div class="textarea-with-mic">
+                <textarea id="storySolution" class="form-textarea" placeholder="How did you solve it? What was your approach?" rows="3"></textarea>
+                <button type="button" class="mic-btn" data-field="storySolution" title="Start voice input">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" x2="12" y1="19" y2="22"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="storyProudDetail">Proudest Detail</label>
+              <div class="textarea-with-mic">
+                <textarea id="storyProudDetail" class="form-textarea" placeholder="What detail are you most proud of? What would viewers miss at first glance?" rows="3"></textarea>
+                <button type="button" class="mic-btn" data-field="storyProudDetail" title="Start voice input">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" x2="12" y1="19" y2="22"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="storyNotes">Additional Notes</label>
+              <div class="textarea-with-mic">
+                <textarea id="storyNotes" class="form-textarea" placeholder="Anything else worth mentioning for content?" rows="3"></textarea>
+                <button type="button" class="mic-btn" data-field="storyNotes" title="Start voice input">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" x2="12" y1="19" y2="22"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mt-4">
+            <h2 class="card-title">Sharing</h2>
+            <div class="toggle-wrapper">
+              <label class="toggle">
+                <input type="checkbox" id="okToShare" checked>
+                <span class="toggle-slider"></span>
+              </label>
+              <span class="toggle-label">OK to share on social media</span>
+            </div>
+            <p class="form-hint mt-2">When enabled, this project will appear in the content feed for our social media assistant.</p>
+          </div>
+        </div>
+
+        <!-- Photos tab -->
+        <div id="photosPanel" hidden>
+          <div class="upload-area" id="uploadArea">
+            <input type="file" id="fileInput" accept="image/*" multiple class="sr-only">
+            <div class="upload-icon">📷</div>
+            <div class="upload-text" id="uploadText">Drop photos here or tap to select</div>
+            <div class="upload-hint">Images will be resized to max 1920px</div>
+          </div>
+          <div id="photoGrid" class="photo-grid"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Delete confirmation modal -->
+  <div id="deleteModal" class="modal-overlay" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title">Delete Project</h2>
+        <button type="button" class="modal-close" id="closeDeleteModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>Are you sure you want to delete "<span id="deleteProjectName"></span>"? This will also delete all photos. This action cannot be undone.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="cancelDelete">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirmDelete">Delete Project</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo edit modal -->
+  <div id="photoModal" class="modal-overlay" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title">Edit Photo</h2>
+        <button type="button" class="modal-close" id="closePhotoModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div style="margin-bottom: 16px; border-radius: 8px; overflow: hidden;">
+          <img id="photoModalImg" src="" alt="" style="width: 100%; display: block;">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Stage</label>
+            <select id="photoStage" class="form-select">
+              <option value="before">Before</option>
+              <option value="during">During</option>
+              <option value="after">After</option>
+              <option value="render">Render</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Shot Type</label>
+            <select id="photoShot" class="form-select">
+              <option value="wide">Wide</option>
+              <option value="detail">Detail</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Note</label>
+          <input type="text" id="photoNote" class="form-input" placeholder="e.g., Living room with custom shelving">
+        </div>
+        <div class="form-group">
+          <div class="toggle-wrapper">
+            <label class="toggle">
+              <input type="checkbox" id="photoUseOnWebsite">
+              <span class="toggle-slider"></span>
+            </label>
+            <span class="toggle-label">Use on website</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <div class="toggle-wrapper">
+            <label class="toggle">
+              <input type="checkbox" id="photoUseForContent" checked>
+              <span class="toggle-slider"></span>
+            </label>
+            <span class="toggle-label">Use for social content</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="cancelPhotoEdit">Cancel</button>
+        <button type="button" class="btn btn-primary" id="savePhotoEdit">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

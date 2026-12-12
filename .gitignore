@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Local env files
+.env
+.env.local
+
+# Vercel
+.vercel
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
