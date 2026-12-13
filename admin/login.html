@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Login - Jennifer. G Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="/favicon.ico">
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-card">
+      <h1 class="login-logo">Jennifer. G</h1>
+      <p class="login-subtitle">Studio Admin</p>
+      
+      <div id="error" class="login-error" style="display: none;"></div>
+      
+      <form id="loginForm">
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input id="password" type="password" class="form-input" placeholder="Enter admin password" required autofocus>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">
+          <span id="btnText">Sign In</span>
+          <span id="btnLoading" style="display: none;">Signing in...</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('loginForm');
+    const errorDiv = document.getElementById('error');
+    const btnText = document.getElementById('btnText');
+    const btnLoading = document.getElementById('btnLoading');
+    const passwordInput = document.getElementById('password');
+
+    // Check if already logged in
+    fetch('/api/auth/check')
+      .then(r => r.json())
+      .then(data => {
+        if (data.authenticated) {
+          const redirect = new URLSearchParams(window.location.search).get('redirect') || '/admin/';
+          window.location.href = redirect;
+        }
+      });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorDiv.style.display = 'none';
+      btnText.style.display = 'none';
+      btnLoading.style.display = 'inline';
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: passwordInput.value }),
+        });
+
+        if (res.ok) {
+          const redirect = new URLSearchParams(window.location.search).get('redirect') || '/admin/';
+          window.location.href = redirect;
+        } else {
+          const data = await res.json();
+          errorDiv.textContent = data.error || 'Invalid password';
+          errorDiv.style.display = 'block';
+        }
+      } catch (err) {
+        errorDiv.textContent = 'Something went wrong. Please try again.';
+        errorDiv.style.display = 'block';
+      } finally {
+        btnText.style.display = 'inline';
+        btnLoading.style.display = 'none';
+      }
+    });
+  </script>
+</body>
+</html>
