@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jennifer Gautama - Architecture &amp; Interiors</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #FAFAF8;
+  --ink: #1A1A1A;
+  --ink-light: #666;
+  --ink-lighter: #999;
+  --accent: #8B4513;
+  --rule: #E5E5E5;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --sans: 'DM Sans', -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { font-size: 16px; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.5;
+}
+
+a { color: inherit; text-decoration: none; }
+
+.container {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 clamp(24px, 5vw, 80px);
+}
+
+/* Header */
+header {
+  padding: 32px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 1px solid var(--rule);
+}
+
+.logo {
+  font-family: var(--serif);
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+nav {
+  display: flex;
+  gap: 40px;
+  font-size: 14px;
+  color: var(--ink-light);
+}
+
+nav a:hover { color: var(--ink); }
+
+/* Hero */
+.hero {
+  padding: 120px 0 100px;
+  max-width: 900px;
+}
+
+.hero h1 {
+  font-family: var(--serif);
+  font-size: clamp(42px, 7vw, 80px);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  margin-bottom: 40px;
+}
+
+.hero h1 em {
+  font-style: italic;
+}
+
+.hero-text {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 60px;
+}
+
+.hero-text p {
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--ink-light);
+}
+
+.hero-cred {
+  font-size: 13px;
+  color: var(--ink-lighter);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-top: 24px;
+}
+
+/* Projects */
+.projects-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 60px 0 40px;
+  border-top: 1px solid var(--rule);
+}
+
+.projects-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-lighter);
+}
+
+.projects-count {
+  font-family: var(--serif);
+  font-size: 14px;
+  font-style: italic;
+  color: var(--ink-light);
+}
+
+/* Project Item */
+.project {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 40px;
+  padding: 60px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.project:hover .project-image img {
+  transform: scale(1.02);
+}
+
+.project-number {
+  font-family: var(--serif);
+  font-size: 72px;
+  font-weight: 400;
+  line-height: 0.85;
+  color: var(--ink-lighter);
+  letter-spacing: -0.04em;
+}
+
+.project-content {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 60px;
+  align-items: start;
+}
+
+.project-info h2 {
+  font-family: var(--serif);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin-bottom: 16px;
+}
+
+.project-meta {
+  font-size: 14px;
+  color: var(--ink-light);
+  margin-bottom: 24px;
+}
+
+.project-desc {
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ink-light);
+  max-width: 380px;
+}
+
+.project-image {
+  overflow: hidden;
+}
+
+.project-image img {
+  width: 100%;
+  aspect-ratio: 3/2;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.6s ease;
+}
+
+.project-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 24px;
+  color: var(--ink);
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 2px;
+}
+
+/* Featured (larger) */
+.project.featured {
+  grid-template-columns: 100px 1fr;
+}
+
+.project.featured .project-content {
+  grid-template-columns: 1fr;
+}
+
+.project.featured .project-image img {
+  aspect-ratio: 16/9;
+}
+
+.project.featured .project-info {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  margin-top: 32px;
+}
+
+.project.featured h2 {
+  font-size: 48px;
+}
+
+/* About */
+.about {
+  padding: 100px 0;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 100px;
+}
+
+.about-title {
+  font-family: var(--serif);
+  font-size: clamp(28px, 4vw, 42px);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.about-content p {
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--ink-light);
+  margin-bottom: 20px;
+}
+
+/* Contact */
+.contact {
+  padding: 80px 0;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.contact-title {
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 400;
+}
+
+.contact-links {
+  display: flex;
+  gap: 40px;
+}
+
+.contact-links a {
+  font-size: 14px;
+  color: var(--ink-light);
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.2s;
+}
+
+.contact-links a:hover {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+/* Footer */
+footer {
+  padding: 24px 0;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-lighter);
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .hero-text {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  
+  .project {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  
+  .project-number {
+    font-size: 48px;
+  }
+  
+  .project-content {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  
+  .project.featured .project-info {
+    grid-template-columns: 1fr;
+  }
+  
+  .about {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  
+  .contact {
+    flex-direction: column;
+    gap: 32px;
+  }
+  
+  .contact-links {
+    flex-direction: column;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  header {
+    flex-direction: column;
+    gap: 20px;
+    align-items: flex-start;
+  }
+  
+  nav {
+    gap: 24px;
+  }
+  
+  .hero {
+    padding: 60px 0;
+  }
+  
+  .hero h1 {
+    margin-bottom: 32px;
+  }
+  
+  .project {
+    padding: 40px 0;
+  }
+  
+  footer {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <a class="logo" href="#">Jennifer Gautama</a>
+    <nav>
+      <a href="#work">Work</a>
+      <a href="#about">About</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h1>Architecture-trained.<br>Interior-focused.<br><em>Problem-obsessed.</em></h1>
+    <div class="hero-text">
+      <p>I work with clients who come with contradictions: a love of French charm and raw wood, the need for a wine bar that feels like a living room, a rental that refuses to act like one. The brief is never the whole story.</p>
+      <div>
+        <p>What people ask for isn't always what they need. I'm interested in the gap between the two, and in building spaces that close it.</p>
+        <p class="hero-cred">Singapore-based, working globally</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="work">
+    <div class="projects-header">
+      <span class="projects-label">Selected Projects</span>
+      <span class="projects-count">Nine works, 2024-2026</span>
+    </div>
+
+    <a class="project featured" href="../../beth-cafe.html">
+      <span class="project-number">01</span>
+      <div class="project-content">
+        <div class="project-image">
+          <img src="../../hero.jpg" alt="Beth Cafe communal table with pendant light">
+        </div>
+        <div class="project-info">
+          <div>
+            <h2>Beth Cafe</h2>
+            <p class="project-meta">F&B, Upper Thomson, Singapore &mdash; 2025</p>
+          </div>
+          <div>
+            <p class="project-desc">A cafe that becomes a wine bar once the sun sets. Warm, lived-in, quietly confident. Mediterranean feeling without the pastiche: terracotta, olive-toned wood, hand-finished textures.</p>
+            <span class="project-link">View project</span>
+          </div>
+        </div>
+      </div>
+    </a>
+
+    <a class="project" href="../../rumah-nyata.html">
+      <span class="project-number">02</span>
+      <div class="project-content">
+        <div class="project-info">
+          <h2>Rumah Nyata</h2>
+          <p class="project-meta">Landed Residential, Jakarta &mdash; 900 sqm</p>
+          <p class="project-desc">A three-storey family home shaped by quiet conviction. Slanted walls and gentle curves guide movement and light through each room, each with its own colour palette.</p>
+          <span class="project-link">View project</span>
+        </div>
+        <div class="project-image">
+          <img src="../../rumah-hero.jpg" alt="Rumah Nyata exterior at dusk">
+        </div>
+      </div>
+    </a>
+
+    <a class="project" href="../../utd-integrated-complex.html">
+      <span class="project-number">03</span>
+      <div class="project-content">
+        <div class="project-info">
+          <h2>UTD Integrated Complex</h2>
+          <p class="project-meta">Educational Mixed-Use, Vientiane &mdash; 3,600 sqm</p>
+          <p class="project-desc">Learning, work and living under one roof. The auditorium cantilevers over the entrance, announcing the building before you reach the door.</p>
+          <span class="project-link">View project</span>
+        </div>
+        <div class="project-image">
+          <img src="../../utd-cover.jpg" alt="UTD Complex axonometric drawing">
+        </div>
+      </div>
+    </a>
+
+    <a class="project" href="../../held-over.html">
+      <span class="project-number">04</span>
+      <div class="project-content">
+        <div class="project-info">
+          <h2>Keat Hong Grange</h2>
+          <p class="project-meta">Residential BTO, Singapore</p>
+          <p class="project-desc">French charm meets raw wood warmth. The homeowners refused to choose between the two, so we stopped choosing. Arches glow from within. Herringbone runs underfoot.</p>
+          <span class="project-link">View project</span>
+        </div>
+        <div class="project-image">
+          <img src="../../held-living-hero.jpg" alt="Keat Hong Grange living room">
+        </div>
+      </div>
+    </a>
+
+    <a class="project" href="../../absent-cat.html">
+      <span class="project-number">05</span>
+      <div class="project-content">
+        <div class="project-info">
+          <h2>Ang Mo Kio</h2>
+          <p class="project-meta">Residential HDB, Singapore &mdash; 2024</p>
+          <p class="project-desc">For a cat who technically doesn't live here anymore. Bold color does the heavy lifting: contrasts that shouldn't work but do. A rental that refuses to act like one.</p>
+          <span class="project-link">View project</span>
+        </div>
+        <div class="project-image">
+          <img src="../../cindy-hero.jpg" alt="Ang Mo Kio living room">
+        </div>
+      </div>
+    </a>
+
+    <a class="project" href="../../slow-sunday.html">
+      <span class="project-number">06</span>
+      <div class="project-content">
+        <div class="project-info">
+          <h2>Ghim Moh</h2>
+          <p class="project-meta">Residential HDB, Singapore</p>
+          <p class="project-desc">Soft neutrals and gentle curves set the rhythm for unhurried living. Flowing curtains trace the home's curved edges, lending lightness and movement.</p>
+          <span class="project-link">View project</span>
+        </div>
+        <div class="project-image">
+          <img src="../../ghim-moh-hero.jpg" alt="Ghim Moh curved curtain wall">
+        </div>
+      </div>
+    </a>
+
+    <a class="project" href="../../room-to-move.html">
+      <span class="project-number">07</span>
+      <div class="project-content">
+        <div class="project-info">
+          <h2>Circuit Road</h2>
+          <p class="project-meta">Residential BTO, Singapore</p>
+          <p class="project-desc">This flat moved a whole room to prove a point. The old master gave up its size for a study you could disappear into. Everything else stays quiet.</p>
+          <span class="project-link">View project</span>
+        </div>
+        <div class="project-image">
+          <img src="../../room-hero.jpg" alt="Circuit Road kitchen">
+        </div>
+      </div>
+    </a>
+
+    <a class="project" href="../../checkered-past.html">
+      <span class="project-number">08</span>
+      <div class="project-content">
+        <div class="project-info">
+          <h2>Amber Road</h2>
+          <p class="project-meta">Residential Condo, Singapore</p>
+          <p class="project-desc">Made for long dinners and unhurried evenings. Like a neighbourhood trattoria that never quite closes. The table stays set, the wine stays open.</p>
+          <span class="project-link">View project</span>
+        </div>
+        <div class="project-image">
+          <img src="../../checkered-living.jpg" alt="Amber Road living room">
+        </div>
+      </div>
+    </a>
+
+    <a class="project" href="../../lamplight.html">
+      <span class="project-number">09</span>
+      <div class="project-content">
+        <div class="project-info">
+          <h2>Veridian @ Bishan</h2>
+          <p class="project-meta">Residential HDB, Singapore</p>
+          <p class="project-desc">A flat restyled rather than rebuilt. Layered lamps do what ceiling lights can't: pool a low, golden glow from corner to corner. A home that comes into its own after dark.</p>
+          <span class="project-link">View project</span>
+        </div>
+        <div class="project-image">
+          <img src="../../lamplight-cover.jpg" alt="Veridian dining corner">
+        </div>
+      </div>
+    </a>
+  </section>
+
+  <section class="about" id="about">
+    <h2 class="about-title">What you ask for<br>isn't always what you need.</h2>
+    <div class="about-content">
+      <p>I'm Jennifer, architecture and interior trained, with experience from large-scale developments to residential interiors. Everyone's taste is different; my job is turning yours into something real. Getting it right matters more than getting it done fast.</p>
+      <p>I'm a little obsessed with the gap between what people ask for and what they actually need. The brief that says "modern and minimal" but means "calm and uncluttered." The client who wants bold color but is nervous about commitment.</p>
+      <p>Outside work: climbing, reading, sketching by hand.</p>
+    </div>
+  </section>
+
+  <section class="contact" id="contact">
+    <h2 class="contact-title">Let's talk.</h2>
+    <div class="contact-links">
+      <a href="mailto:jennifer.gautama.97@gmail.com">jennifer.gautama.97@gmail.com</a>
+      <a href="https://wa.me/6596407250" target="_blank" rel="noopener">WhatsApp</a>
+      <a href="https://instagram.com/jelly.archi" target="_blank" rel="noopener">@jelly.archi</a>
+    </div>
+  </section>
+
+  <footer>
+    <span>Jennifer Gautama &copy; 2026</span>
+    <span>Singapore</span>
+  </footer>
+</div>
+
+</body>
+</html>
