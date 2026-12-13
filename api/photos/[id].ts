@@ -17,14 +17,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       const body = req.body || {};
       
-      const photo = await updatePhoto(id, {
+      const updateData: Parameters<typeof updatePhoto>[1] = {
         useOnWebsite: body.useOnWebsite,
         useForContent: body.useForContent,
         stage: body.stage,
         shot: body.shot,
         note: body.note,
         sortOrder: body.sortOrder,
-      });
+      };
+      
+      if ('updateId' in body) {
+        updateData.updateId = body.updateId;
+      }
+      
+      const photo = await updatePhoto(id, updateData);
 
       if (!photo) {
         return res.status(404).json({ error: 'Photo not found' });

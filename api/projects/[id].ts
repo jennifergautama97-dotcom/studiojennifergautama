@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
-import { getProject, updateProject, deleteProject, getProjectPhotos } from '../_lib/blob';
+import { getProject, updateProject, deleteProject, getProjectPhotos, getProjectUpdates } from '../_lib/blob';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!requireEnvVar(res, 'ADMIN_PASSWORD', checkAdminPasswordConfigured())) return;
@@ -22,7 +22,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const photos = await getProjectPhotos(id);
-      return res.status(200).json({ ...project, photos });
+      const updates = await getProjectUpdates(id);
+      return res.status(200).json({ ...project, photos, updates });
     } catch (error) {
       console.error('Error fetching project:', error);
       return res.status(500).json({ error: 'Internal server error' });

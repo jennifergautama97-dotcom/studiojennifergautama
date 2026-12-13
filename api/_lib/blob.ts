@@ -1,13 +1,43 @@
 import { put, del, list, get, head, type BlobAccessType } from '@vercel/blob';
-import type { AdminData, Project, Photo } from './types';
+import type { AdminData, Project, Photo, Update } from './types';
 
 const DATA_BLOB_PATH = 'admin/data.json';
+const CURRENT_VERSION = 2;
 
 const DEFAULT_DATA: AdminData = {
   projects: [],
   photos: [],
-  version: 1,
+  updates: [],
+  version: CURRENT_VERSION,
 };
+
+function migrateData(data: AdminData): AdminData {
+  if (!data.updates) {
+    data.updates = [];
+  }
+  
+  for (const photo of data.photos) {
+    if (!photo.mediaType) {
+      photo.mediaType = 'photo';
+    }
+  }
+  
+  for (const update of data.updates) {
+    if (!update.notes && ('whatHappened' in update || 'challengeOrDecision' in update)) {
+      const u = update as Update & { whatHappened?: string; challengeOrDecision?: string; title?: string };
+      const parts = [u.title, u.whatHappened, u.challengeOrDecision].filter(Boolean);
+      update.notes = parts.join('\n\n');
+      delete u.whatHappened;
+      delete u.challengeOrDecision;
+      delete u.title;
+    }
+  }
+  
+  if (data.version < CURRENT_VERSION) {
+    data.version = CURRENT_VERSION;
+  }
+  return data;
+}
 
 let detectedAccessMode: BlobAccessType | null = null;
 
@@ -80,22 +110,25 @@ export async function getAdminData(): Promise<AdminData> {
       return seededData;
     }
 
+    let data: AdminData;
+    
     if (accessMode === 'private') {
       const result = await get(dataBlob.url, { access: 'private' });
       if (result && result.statusCode === 200 && result.stream) {
         const text = await new Response(result.stream).text();
-        return JSON.parse(text) as AdminData;
+        data = JSON.parse(text) as AdminData;
+      } else {
+        return DEFAULT_DATA;
       }
-      return DEFAULT_DATA;
+    } else {
+      const response = await fetch(dataBlob.url);
+      if (!response.ok) {
+        return DEFAULT_DATA;
+      }
+      data = await response.json();
     }
 
-    const response = await fetch(dataBlob.url);
-    if (!response.ok) {
-      return DEFAULT_DATA;
-    }
-
-    const data = await response.json();
-    return data as AdminData;
+    return migrateData(data);
   } catch (error) {
     console.error('Error fetching admin data:', error);
     return DEFAULT_DATA;
@@ -136,7 +169,8 @@ export async function seedProjects(): Promise<AdminData> {
   const data: AdminData = {
     projects,
     photos: [],
-    version: 1,
+    updates: [],
+    version: CURRENT_VERSION,
   };
   
   await saveAdminData(data);
@@ -188,11 +222,14 @@ export async function deleteProject(id: string): Promise<boolean> {
   const index = data.projects.findIndex(p => p.id === id);
   if (index === -1) return false;
   
-  // Delete associated photos from blob storage
   const projectPhotos = data.photos.filter(p => p.projectId === id);
   for (const photo of projectPhotos) {
     try {
-      await del(photo.url);
+      if (photo.pathname) {
+        await del(photo.pathname);
+      } else {
+        await del(photo.url);
+      }
     } catch (e) {
       console.error('Error deleting photo blob:', e);
     }
@@ -200,6 +237,7 @@ export async function deleteProject(id: string): Promise<boolean> {
   
   data.projects.splice(index, 1);
   data.photos = data.photos.filter(p => p.projectId !== id);
+  data.updates = data.updates.filter(u => u.projectId !== id);
   await saveAdminData(data);
   return true;
 }
@@ -232,17 +270,25 @@ export async function createPhoto(photo: Omit<Photo, 'id' | 'createdAt' | 'updat
   return newPhoto;
 }
 
-export async function updatePhoto(id: string, updates: Partial<Omit<Photo, 'id' | 'projectId' | 'createdAt'>>): Promise<Photo | null> {
+export async function updatePhoto(id: string, updates: Partial<Omit<Photo, 'id' | 'projectId' | 'createdAt'>> & { updateId?: string | null }): Promise<Photo | null> {
   const data = await getAdminData();
   const index = data.photos.findIndex(p => p.id === id);
   if (index === -1) return null;
   
   const now = new Date().toISOString();
+  const { updateId, ...otherUpdates } = updates;
+  
   data.photos[index] = {
     ...data.photos[index],
-    ...updates,
+    ...otherUpdates,
     updatedAt: now,
   };
+  
+  if (updateId === null) {
+    delete data.photos[index].updateId;
+  } else if (updateId !== undefined) {
+    data.photos[index].updateId = updateId;
+  }
   
   // Update project's updatedAt
   const project = data.projects.find(p => p.id === data.photos[index].projectId);
@@ -318,4 +364,118 @@ export async function getPhotoMetadata(pathname: string): Promise<{ contentType:
     console.error('Error getting photo metadata:', error);
     return null;
   }
+}
+
+export async function getProjectUpdates(projectId: string): Promise<Update[]> {
+  const data = await getAdminData();
+  return data.updates
+    .filter(u => u.projectId === projectId)
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+export async function getUpdate(id: string): Promise<Update | null> {
+  const data = await getAdminData();
+  return data.updates.find(u => u.id === id) || null;
+}
+
+export async function createUpdate(update: { projectId: string; date: string; notes: string }): Promise<Update> {
+  const data = await getAdminData();
+  const now = new Date().toISOString();
+  const newUpdate: Update = {
+    id: generateId(),
+    projectId: update.projectId,
+    date: update.date,
+    notes: update.notes,
+    createdAt: now,
+    updatedAt: now,
+  };
+  data.updates.push(newUpdate);
+  
+  const project = data.projects.find(p => p.id === update.projectId);
+  if (project) {
+    project.updatedAt = now;
+  }
+  
+  await saveAdminData(data);
+  return newUpdate;
+}
+
+export async function updateUpdate(id: string, updates: { date?: string; notes?: string }): Promise<Update | null> {
+  const data = await getAdminData();
+  const index = data.updates.findIndex(u => u.id === id);
+  if (index === -1) return null;
+  
+  const now = new Date().toISOString();
+  if (updates.date !== undefined) data.updates[index].date = updates.date;
+  if (updates.notes !== undefined) data.updates[index].notes = updates.notes;
+  data.updates[index].updatedAt = now;
+  
+  const project = data.projects.find(p => p.id === data.updates[index].projectId);
+  if (project) {
+    project.updatedAt = now;
+  }
+  
+  await saveAdminData(data);
+  return data.updates[index];
+}
+
+export async function deleteUpdate(id: string): Promise<boolean> {
+  const data = await getAdminData();
+  const index = data.updates.findIndex(u => u.id === id);
+  if (index === -1) return false;
+  
+  const update = data.updates[index];
+  
+  const updatePhotos = data.photos.filter(p => p.updateId === id);
+  for (const photo of updatePhotos) {
+    try {
+      if (photo.pathname) {
+        await del(photo.pathname);
+      } else {
+        await del(photo.url);
+      }
+    } catch (e) {
+      console.error('Error deleting photo blob:', e);
+    }
+  }
+  
+  data.photos = data.photos.filter(p => p.updateId !== id);
+  
+  const now = new Date().toISOString();
+  const project = data.projects.find(p => p.id === update.projectId);
+  if (project) {
+    project.updatedAt = now;
+  }
+  
+  data.updates.splice(index, 1);
+  await saveAdminData(data);
+  return true;
+}
+
+export async function getUpdatePhotos(updateId: string): Promise<Photo[]> {
+  const data = await getAdminData();
+  return data.photos
+    .filter(p => p.updateId === updateId)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+export async function movePhotoToUpdate(photoId: string, updateId: string | null): Promise<Photo | null> {
+  const data = await getAdminData();
+  const index = data.photos.findIndex(p => p.id === photoId);
+  if (index === -1) return null;
+  
+  const now = new Date().toISOString();
+  data.photos[index] = {
+    ...data.photos[index],
+    updateId: updateId || undefined,
+    updatedAt: now,
+  };
+  
+  const project = data.projects.find(p => p.id === data.photos[index].projectId);
+  if (project) {
+    project.updatedAt = now;
+  }
+  
+  await saveAdminData(data);
+  return data.photos[index];
 }

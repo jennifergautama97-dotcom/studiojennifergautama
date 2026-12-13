@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth, verifyContentApiToken, checkAdminPasswordConfigured, requireBlobConfigured, checkContentApiTokenConfigured, requireEnvVar } from '../_lib/auth';
 import { getProjects, createProject, getAdminData } from '../_lib/blob';
-import type { ContentFeedProject, ContentFeedPhoto } from '../_lib/types';
+import type { ContentFeedProject, ContentFeedPhoto, ContentFeedUpdate, ContentFeedMedia } from '../_lib/types';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // GET is public with API token (content feed)
@@ -23,12 +23,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let projects = data.projects.filter((p) => p.okToShare);
 
       if (sinceDate && !isNaN(sinceDate.getTime())) {
-        projects = projects.filter((p) => new Date(p.updatedAt) >= sinceDate);
+        projects = projects.filter((project) => {
+          if (new Date(project.updatedAt) >= sinceDate) return true;
+          const projectUpdates = data.updates.filter(u => u.projectId === project.id);
+          return projectUpdates.some(u => new Date(u.updatedAt) >= sinceDate);
+        });
       }
 
       const contentFeed: ContentFeedProject[] = projects.map((project) => {
         const projectPhotos = data.photos
-          .filter((p) => p.projectId === project.id && p.useForContent)
+          .filter((p) => p.projectId === project.id && p.useForContent && !p.updateId)
           .sort((a, b) => a.sortOrder - b.sortOrder)
           .map((p): ContentFeedPhoto => ({
             id: p.id,
@@ -37,6 +41,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             shot: p.shot,
             note: p.note,
           }));
+
+        const projectUpdates = data.updates
+          .filter(u => u.projectId === project.id)
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+          .map((update): ContentFeedUpdate => {
+            const updateMedia = data.photos
+              .filter(p => p.updateId === update.id && p.useForContent)
+              .sort((a, b) => a.sortOrder - b.sortOrder)
+              .map((p): ContentFeedMedia => ({
+                id: p.id,
+                url: p.url,
+                type: p.mediaType || 'photo',
+                stage: p.stage,
+                shot: p.shot,
+                note: p.note,
+              }));
+
+            return {
+              id: update.id,
+              date: update.date,
+              notes: update.notes,
+              updatedAt: update.updatedAt,
+              media: updateMedia,
+            };
+          });
 
         return {
           id: project.id,
@@ -51,6 +80,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           storyNotes: project.storyNotes,
           updatedAt: project.updatedAt,
           photos: projectPhotos,
+          updates: projectUpdates,
         };
       });
 
