@@ -3,12 +3,32 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 const COOKIE_NAME = 'admin_session';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
-function getSecretKey(): string {
-  const password = process.env.ADMIN_PASSWORD;
-  if (!password) {
-    throw new Error('ADMIN_PASSWORD environment variable is not set');
+export function checkAdminPasswordConfigured(): string | null {
+  return process.env.ADMIN_PASSWORD || null;
+}
+
+export function checkBlobTokenConfigured(): string | null {
+  return process.env.BLOB_READ_WRITE_TOKEN || null;
+}
+
+export function checkContentApiTokenConfigured(): string | null {
+  return process.env.CONTENT_API_TOKEN || null;
+}
+
+export function requireEnvVar(
+  res: VercelResponse,
+  name: string,
+  value: string | null
+): boolean {
+  if (!value) {
+    res.status(503).json({ error: `${name} not configured` });
+    return false;
   }
-  return password;
+  return true;
+}
+
+function getSecretKey(): string | null {
+  return process.env.ADMIN_PASSWORD || null;
 }
 
 function simpleHash(str: string): string {
@@ -21,15 +41,20 @@ function simpleHash(str: string): string {
   return Math.abs(hash).toString(36);
 }
 
-export function createSessionToken(): string {
+export function createSessionToken(): string | null {
+  const secretKey = getSecretKey();
+  if (!secretKey) return null;
   const timestamp = Date.now().toString(36);
-  const payload = `${getSecretKey()}:${timestamp}`;
-  const signature = simpleHash(payload + getSecretKey());
+  const payload = `${secretKey}:${timestamp}`;
+  const signature = simpleHash(payload + secretKey);
   return Buffer.from(`${timestamp}:${signature}`).toString('base64');
 }
 
 export function verifySessionToken(token: string): boolean {
   try {
+    const secretKey = getSecretKey();
+    if (!secretKey) return false;
+    
     const decoded = Buffer.from(token, 'base64').toString();
     const [timestamp, signature] = decoded.split(':');
     if (!timestamp || !signature) return false;
@@ -37,17 +62,19 @@ export function verifySessionToken(token: string): boolean {
     const tokenAge = Date.now() - parseInt(timestamp, 36);
     if (tokenAge > COOKIE_MAX_AGE * 1000) return false;
     
-    const expectedSignature = simpleHash(`${getSecretKey()}:${timestamp}` + getSecretKey());
+    const expectedSignature = simpleHash(`${secretKey}:${timestamp}` + secretKey);
     return signature === expectedSignature;
   } catch {
     return false;
   }
 }
 
-export function setAuthCookie(res: VercelResponse): void {
+export function setAuthCookie(res: VercelResponse): boolean {
   const token = createSessionToken();
+  if (!token) return false;
   const secure = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
   res.setHeader('Set-Cookie', `${COOKIE_NAME}=${token}; HttpOnly; ${secure ? 'Secure; ' : ''}SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}; Path=/`);
+  return true;
 }
 
 export function clearAuthCookie(res: VercelResponse): void {
@@ -62,7 +89,9 @@ export function isAuthenticated(req: VercelRequest): boolean {
 }
 
 export function verifyPassword(password: string): boolean {
-  return password === getSecretKey();
+  const secretKey = getSecretKey();
+  if (!secretKey) return false;
+  return password === secretKey;
 }
 
 export function verifyContentApiToken(authHeader: string | undefined): boolean {

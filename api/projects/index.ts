@@ -1,11 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, verifyContentApiToken } from '../_lib/auth';
+import { requireAuth, verifyContentApiToken, checkAdminPasswordConfigured, checkBlobTokenConfigured, checkContentApiTokenConfigured, requireEnvVar } from '../_lib/auth';
 import { getProjects, createProject, getAdminData } from '../_lib/blob';
 import type { ContentFeedProject, ContentFeedPhoto } from '../_lib/types';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // GET is public with API token (content feed)
   if (req.method === 'GET') {
+    if (!requireEnvVar(res, 'CONTENT_API_TOKEN', checkContentApiTokenConfigured())) return;
+    if (!requireEnvVar(res, 'BLOB_READ_WRITE_TOKEN', checkBlobTokenConfigured())) return;
+
     const authHeader = req.headers.authorization;
     
     if (!verifyContentApiToken(authHeader)) {
@@ -60,6 +63,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // POST requires admin auth (create project)
   if (req.method === 'POST') {
+    if (!requireEnvVar(res, 'ADMIN_PASSWORD', checkAdminPasswordConfigured())) return;
+    if (!requireEnvVar(res, 'BLOB_READ_WRITE_TOKEN', checkBlobTokenConfigured())) return;
+
     if (!requireAuth(req, res)) return;
 
     try {

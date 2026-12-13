@@ -1,9 +1,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { verifyPassword, setAuthCookie } from '../_lib/auth';
+import { verifyPassword, setAuthCookie, checkAdminPasswordConfigured, requireEnvVar } from '../_lib/auth';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  if (!requireEnvVar(res, 'ADMIN_PASSWORD', checkAdminPasswordConfigured())) {
+    return;
   }
 
   try {
@@ -17,7 +21,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ error: 'Invalid password' });
     }
 
-    setAuthCookie(res);
+    if (!setAuthCookie(res)) {
+      return res.status(503).json({ error: 'ADMIN_PASSWORD not configured' });
+    }
     return res.status(200).json({ success: true });
   } catch (error) {
     console.error('Login error:', error);
