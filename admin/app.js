@@ -508,102 +508,7 @@
       processedFile = await resizeImage(file, 1920);
     }
 
-    const useDirectUpload = file.size > 3 * 1024 * 1024;
-
-    if (useDirectUpload) {
-      return await directUpload(processedFile, projectId, updateId);
-    } else {
-      return await legacyUpload(processedFile, projectId, updateId);
-    }
-  }
-
-  async function directUpload(file, projectId, updateId) {
-    const pathname = `admin/photos/${projectId}/${Date.now()}-${file.name}`;
-    const clientPayload = JSON.stringify({ projectId, updateId: updateId || undefined });
-
-    showUploadProgress(0, file.name);
-
-    const tokenRes = await fetch('/api/photos/upload-token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'blob.generate-client-token',
-        payload: {
-          pathname,
-          callbackUrl: window.location.origin + '/api/photos/upload-token',
-          clientPayload,
-        }
-      })
-    });
-
-    if (!tokenRes.ok) {
-      hideUploadProgress();
-      const err = await tokenRes.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to get upload token');
-    }
-
-    const { clientToken } = await tokenRes.json();
-
-    const uploadRes = await uploadWithProgress(file, pathname, clientToken, (progress) => {
-      showUploadProgress(progress, file.name);
-    });
-
-    hideUploadProgress();
-
-    const registerRes = await fetch('/api/photos/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        url: uploadRes.url,
-        pathname: uploadRes.pathname,
-        contentType: file.type,
-        projectId,
-        updateId: updateId || undefined
-      })
-    });
-
-    if (!registerRes.ok) {
-      throw new Error('Failed to register media');
-    }
-
-    return await registerRes.json();
-  }
-
-  async function uploadWithProgress(file, pathname, clientToken, onProgress) {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      
-      xhr.upload.addEventListener('progress', (e) => {
-        if (e.lengthComputable) {
-          const progress = Math.round((e.loaded / e.total) * 100);
-          onProgress(progress);
-        }
-      });
-
-      xhr.addEventListener('load', () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          try {
-            const response = JSON.parse(xhr.responseText);
-            resolve(response);
-          } catch {
-            resolve({ url: `https://blob.vercel-storage.com/${pathname}`, pathname });
-          }
-        } else {
-          reject(new Error(`Upload failed: ${xhr.status}`));
-        }
-      });
-
-      xhr.addEventListener('error', () => reject(new Error('Upload failed')));
-
-      xhr.open('PUT', `https://blob.vercel-storage.com/${pathname}`);
-      xhr.setRequestHeader('authorization', `Bearer ${clientToken}`);
-      xhr.setRequestHeader('x-content-type', file.type);
-      xhr.send(file);
-    });
-  }
-
-  async function legacyUpload(file, projectId, updateId) {
-    const base64 = await blobToBase64(file);
+    const base64 = await blobToBase64(processedFile);
 
     const res = await fetch('/api/photos/upload', {
       method: 'POST',
@@ -618,38 +523,11 @@
     });
 
     if (!res.ok) {
-      throw new Error('Upload failed');
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Upload failed');
     }
 
     return await res.json();
-  }
-
-  function showUploadProgress(percent, filename) {
-    let container = $('#uploadProgress');
-    if (!container) {
-      container = document.createElement('div');
-      container.id = 'uploadProgress';
-      container.className = 'upload-progress-overlay';
-      container.innerHTML = `
-        <div class="upload-progress-modal">
-          <div class="upload-progress-filename"></div>
-          <div class="upload-progress-bar">
-            <div class="upload-progress-fill"></div>
-          </div>
-          <div class="upload-progress-percent">0%</div>
-        </div>
-      `;
-      document.body.appendChild(container);
-    }
-    container.querySelector('.upload-progress-filename').textContent = filename;
-    container.querySelector('.upload-progress-fill').style.width = percent + '%';
-    container.querySelector('.upload-progress-percent').textContent = percent + '%';
-    container.hidden = false;
-  }
-
-  function hideUploadProgress() {
-    const container = $('#uploadProgress');
-    if (container) container.hidden = true;
   }
 
   async function uploadFiles(files) {
