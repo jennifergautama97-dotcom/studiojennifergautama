@@ -1,5 +1,4 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { issueSignedToken, presignUrl, type BlobAccessType } from '@vercel/blob';
 import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
 import { isPrivateStore } from '../_lib/blob';
 
@@ -33,6 +32,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'File too large. Maximum size is 100MB' });
     }
 
+    const { issueSignedToken, presignUrl } = await import('@vercel/blob');
+    
     const pathname = `admin/photos/${projectId}/${Date.now()}-${filename.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
     const validUntil = Date.now() + 5 * 60 * 1000;
 
@@ -42,7 +43,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       validUntil,
     });
 
-    const access: BlobAccessType = isPrivateStore() ? 'private' : 'public';
+    const access = isPrivateStore() ? 'private' : 'public';
     
     const { presignedUrl } = await presignUrl(signedToken, {
       pathname,
