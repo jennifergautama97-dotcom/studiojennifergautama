@@ -508,7 +508,85 @@
       processedFile = await resizeImage(file, 1920);
     }
 
-    const base64 = await blobToBase64(processedFile);
+    const usePresigned = processedFile.size > 2 * 1024 * 1024;
+
+    if (usePresigned) {
+      return await uploadWithPresignedUrl(processedFile, projectId, updateId);
+    } else {
+      return await uploadBase64(processedFile, projectId, updateId);
+    }
+  }
+
+  async function uploadWithPresignedUrl(file, projectId, updateId) {
+    const presignRes = await fetch('/api/media/presign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectId,
+        filename: file.name,
+        contentType: file.type,
+        size: file.size,
+        updateId: updateId || undefined
+      })
+    });
+
+    if (!presignRes.ok) {
+      const err = await presignRes.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to get upload URL');
+    }
+
+    const { uploadUrl, pathname, contentType } = await presignRes.json();
+
+    showUploadProgress(0, file.name);
+
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable) {
+          const progress = Math.round((e.loaded / e.total) * 100);
+          showUploadProgress(progress, file.name);
+        }
+      });
+
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve();
+        } else {
+          reject(new Error(`Upload failed: ${xhr.status}`));
+        }
+      });
+
+      xhr.addEventListener('error', () => reject(new Error('Upload failed')));
+
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.send(file);
+    });
+
+    hideUploadProgress();
+
+    const registerRes = await fetch('/api/media/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pathname,
+        contentType,
+        projectId,
+        updateId: updateId || undefined
+      })
+    });
+
+    if (!registerRes.ok) {
+      const err = await registerRes.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to register media');
+    }
+
+    return await registerRes.json();
+  }
+
+  async function uploadBase64(file, projectId, updateId) {
+    const base64 = await blobToBase64(file);
 
     const res = await fetch('/api/photos/upload', {
       method: 'POST',
@@ -528,6 +606,34 @@
     }
 
     return await res.json();
+  }
+
+  function showUploadProgress(percent, filename) {
+    let container = $('#uploadProgress');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'uploadProgress';
+      container.className = 'upload-progress-overlay';
+      container.innerHTML = `
+        <div class="upload-progress-modal">
+          <div class="upload-progress-filename"></div>
+          <div class="upload-progress-bar">
+            <div class="upload-progress-fill"></div>
+          </div>
+          <div class="upload-progress-percent">0%</div>
+        </div>
+      `;
+      document.body.appendChild(container);
+    }
+    container.querySelector('.upload-progress-filename').textContent = filename;
+    container.querySelector('.upload-progress-fill').style.width = percent + '%';
+    container.querySelector('.upload-progress-percent').textContent = percent + '%';
+    container.hidden = false;
+  }
+
+  function hideUploadProgress() {
+    const container = $('#uploadProgress');
+    if (container) container.hidden = true;
   }
 
   async function uploadFiles(files) {

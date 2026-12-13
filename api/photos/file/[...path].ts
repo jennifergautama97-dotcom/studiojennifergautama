@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../../_lib/auth';
-import { getPhotoStream, getPhotoMetadata } from '../../_lib/blob';
+import { getPhotoStream, getPhotoMetadata, isPrivateStore } from '../../_lib/blob';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'GET') {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
@@ -26,17 +26,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const metadata = await getPhotoMetadata(pathname);
     if (!metadata) {
-      return res.status(404).json({ error: 'Photo not found' });
+      return res.status(404).json({ error: 'File not found' });
+    }
+
+    const { contentType, size } = metadata;
+
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Content-Length', size);
+
+    if (req.method === 'HEAD') {
+      return res.status(200).end();
     }
 
     const stream = await getPhotoStream(pathname);
     if (!stream) {
-      return res.status(404).json({ error: 'Photo not found' });
+      return res.status(404).json({ error: 'File not found' });
     }
-
-    res.setHeader('Content-Type', metadata.contentType);
-    res.setHeader('Content-Length', metadata.size);
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
 
     const reader = stream.getReader();
     const pump = async (): Promise<void> => {
@@ -51,7 +58,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     
     await pump();
   } catch (error) {
-    console.error('Error serving photo:', error);
-    return res.status(500).json({ error: 'Failed to serve photo' });
+    console.error('Error serving file:', error);
+    return res.status(500).json({ error: 'Failed to serve file' });
   }
 }
