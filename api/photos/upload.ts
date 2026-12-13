@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, checkBlobTokenConfigured, requireEnvVar } from '../_lib/auth';
-import { uploadPhoto, createPhoto, getProjectPhotos } from '../_lib/blob';
+import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
+import { uploadPhoto, createPhoto, getProjectPhotos, isPrivateStore } from '../_lib/blob';
 
 export const config = {
   api: {
@@ -16,7 +16,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (!requireEnvVar(res, 'ADMIN_PASSWORD', checkAdminPasswordConfigured())) return;
-  if (!requireEnvVar(res, 'BLOB_READ_WRITE_TOKEN', checkBlobTokenConfigured())) return;
+  if (!requireBlobConfigured(res)) return;
 
   if (!requireAuth(req, res)) return;
 
@@ -27,16 +27,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'File and projectId are required' });
     }
 
-    // file is expected as base64
     const buffer = Buffer.from(file, 'base64');
-    const url = await uploadPhoto(buffer, filename || 'photo.jpg', contentType || 'image/jpeg', projectId);
+    const { url, pathname } = await uploadPhoto(
+      buffer, 
+      filename || 'photo.jpg', 
+      contentType || 'image/jpeg', 
+      projectId
+    );
 
     const existingPhotos = await getProjectPhotos(projectId);
     const maxSortOrder = existingPhotos.reduce((max, p) => Math.max(max, p.sortOrder), -1);
 
     const photo = await createPhoto({
       projectId,
-      url,
+      url: isPrivateStore() ? `/api/photos/file/${pathname}` : url,
+      pathname,
       useOnWebsite: false,
       useForContent: true,
       stage: 'after',

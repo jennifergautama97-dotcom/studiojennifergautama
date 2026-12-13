@@ -7,8 +7,25 @@ export function checkAdminPasswordConfigured(): string | null {
   return process.env.ADMIN_PASSWORD || null;
 }
 
-export function checkBlobTokenConfigured(): string | null {
-  return process.env.BLOB_READ_WRITE_TOKEN || null;
+export function checkBlobConfigured(): { type: 'token' | 'oidc'; value: string } | null {
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    return { type: 'token', value: process.env.BLOB_READ_WRITE_TOKEN };
+  }
+  if (process.env.BLOB_STORE_ID) {
+    return { type: 'oidc', value: process.env.BLOB_STORE_ID };
+  }
+  return null;
+}
+
+export function requireBlobConfigured(res: VercelResponse): boolean {
+  const config = checkBlobConfigured();
+  if (!config) {
+    res.status(503).json({ 
+      error: 'Blob storage not configured. Set BLOB_READ_WRITE_TOKEN or BLOB_STORE_ID.' 
+    });
+    return false;
+  }
+  return true;
 }
 
 export function checkContentApiTokenConfigured(): string | null {
