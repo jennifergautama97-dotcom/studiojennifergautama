@@ -7,6 +7,7 @@ export interface Photo {
   id: string;
   projectId: string;
   url: string;
+  pathname?: string;
   useOnWebsite: boolean;
   useForContent: boolean;
   stage: PhotoStage;

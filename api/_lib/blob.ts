@@ -1,4 +1,4 @@
-import { put, del, list } from '@vercel/blob';
+import { put, del, list, get, head, type BlobAccessType } from '@vercel/blob';
 import type { AdminData, Project, Photo } from './types';
 
 const DATA_BLOB_PATH = 'admin/data.json';
@@ -8,6 +8,44 @@ const DEFAULT_DATA: AdminData = {
   photos: [],
   version: 1,
 };
+
+let detectedAccessMode: BlobAccessType | null = null;
+
+export function isPrivateStore(): boolean {
+  return detectedAccessMode === 'private';
+}
+
+async function detectAccessMode(): Promise<BlobAccessType> {
+  if (detectedAccessMode) return detectedAccessMode;
+  
+  const isOidc = !!process.env.BLOB_STORE_ID && !process.env.BLOB_READ_WRITE_TOKEN;
+  if (!isOidc) {
+    detectedAccessMode = 'public';
+    return 'public';
+  }
+  
+  try {
+    await put('admin/.access-test', 'test', {
+      access: 'public',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+    });
+    await del('admin/.access-test');
+    detectedAccessMode = 'public';
+  } catch (error: unknown) {
+    if (error instanceof Error && error.message.includes('private')) {
+      detectedAccessMode = 'private';
+    } else {
+      detectedAccessMode = 'private';
+    }
+  }
+  
+  return detectedAccessMode;
+}
+
+async function getAccessMode(): Promise<BlobAccessType> {
+  return await detectAccessMode();
+}
 
 const SEED_PROJECTS: Array<{
   name: string;
@@ -33,13 +71,22 @@ function generateId(): string {
 
 export async function getAdminData(): Promise<AdminData> {
   try {
+    const accessMode = await getAccessMode();
     const blobs = await list({ prefix: DATA_BLOB_PATH });
     const dataBlob = blobs.blobs.find(b => b.pathname === DATA_BLOB_PATH);
     
     if (!dataBlob) {
-      // Auto-seed on first access
       const seededData = await seedProjects();
       return seededData;
+    }
+
+    if (accessMode === 'private') {
+      const result = await get(dataBlob.url, { access: 'private' });
+      if (result && result.statusCode === 200 && result.stream) {
+        const text = await new Response(result.stream).text();
+        return JSON.parse(text) as AdminData;
+      }
+      return DEFAULT_DATA;
     }
 
     const response = await fetch(dataBlob.url);
@@ -56,11 +103,13 @@ export async function getAdminData(): Promise<AdminData> {
 }
 
 export async function saveAdminData(data: AdminData): Promise<void> {
+  const accessMode = await getAccessMode();
   const json = JSON.stringify(data, null, 2);
   await put(DATA_BLOB_PATH, json, {
-    access: 'public',
+    access: accessMode,
     contentType: 'application/json',
     addRandomSuffix: false,
+    allowOverwrite: true,
   });
 }
 
@@ -229,11 +278,44 @@ export async function deletePhoto(id: string): Promise<boolean> {
   return true;
 }
 
-export async function uploadPhoto(file: Buffer, filename: string, contentType: string, projectId: string): Promise<string> {
-  const path = `admin/photos/${projectId}/${Date.now()}-${filename}`;
-  const { url } = await put(path, file, {
-    access: 'public',
+export async function uploadPhoto(
+  file: Buffer, 
+  filename: string, 
+  contentType: string, 
+  projectId: string
+): Promise<{ url: string; pathname: string }> {
+  const accessMode = await getAccessMode();
+  const pathname = `admin/photos/${projectId}/${Date.now()}-${filename}`;
+  const { url } = await put(pathname, file, {
+    access: accessMode,
     contentType,
   });
-  return url;
+  return { url, pathname };
+}
+
+export async function getPhotoStream(pathname: string): Promise<ReadableStream<Uint8Array> | null> {
+  try {
+    const accessMode = await getAccessMode();
+    const result = await get(pathname, { access: accessMode });
+    if (result && result.statusCode === 200 && result.stream) {
+      return result.stream;
+    }
+    return null;
+  } catch (error) {
+    console.error('Error getting photo stream:', error);
+    return null;
+  }
+}
+
+export async function getPhotoMetadata(pathname: string): Promise<{ contentType: string; size: number } | null> {
+  try {
+    const metadata = await head(pathname);
+    return {
+      contentType: metadata.contentType,
+      size: metadata.size,
+    };
+  } catch (error) {
+    console.error('Error getting photo metadata:', error);
+    return null;
+  }
 }

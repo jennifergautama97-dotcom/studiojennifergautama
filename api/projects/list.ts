@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, checkBlobTokenConfigured, requireEnvVar } from '../_lib/auth';
+import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
 import { getProjects } from '../_lib/blob';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -8,7 +8,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (!requireEnvVar(res, 'ADMIN_PASSWORD', checkAdminPasswordConfigured())) return;
-  if (!requireEnvVar(res, 'BLOB_READ_WRITE_TOKEN', checkBlobTokenConfigured())) return;
+  if (!requireBlobConfigured(res)) return;
 
   if (!requireAuth(req, res)) return;
 
