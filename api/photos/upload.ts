@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth } from '../_lib/auth';
+import { requireAuth, checkAdminPasswordConfigured, checkBlobTokenConfigured, requireEnvVar } from '../_lib/auth';
 import { uploadPhoto, createPhoto, getProjectPhotos } from '../_lib/blob';
 
 export const config = {
@@ -14,6 +14,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  if (!requireEnvVar(res, 'ADMIN_PASSWORD', checkAdminPasswordConfigured())) return;
+  if (!requireEnvVar(res, 'BLOB_READ_WRITE_TOKEN', checkBlobTokenConfigured())) return;
 
   if (!requireAuth(req, res)) return;
 
