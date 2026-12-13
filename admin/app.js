@@ -519,26 +519,30 @@
 
   async function directUpload(file, projectId, updateId) {
     const pathname = `admin/photos/${projectId}/${Date.now()}-${file.name}`;
+    const clientPayload = JSON.stringify({ projectId, updateId: updateId || undefined });
+
+    showUploadProgress(0, file.name);
 
     const tokenRes = await fetch('/api/photos/upload-token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        pathname,
-        projectId,
-        updateId: updateId || undefined,
-        contentType: file.type
+        type: 'blob.generate-client-token',
+        payload: {
+          pathname,
+          callbackUrl: window.location.origin + '/api/photos/upload-token',
+          clientPayload,
+        }
       })
     });
 
     if (!tokenRes.ok) {
+      hideUploadProgress();
       const err = await tokenRes.json().catch(() => ({}));
       throw new Error(err.error || 'Failed to get upload token');
     }
 
     const { clientToken } = await tokenRes.json();
-
-    showUploadProgress(0, file.name);
 
     const uploadRes = await uploadWithProgress(file, pathname, clientToken, (progress) => {
       showUploadProgress(progress, file.name);
@@ -551,7 +555,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         url: uploadRes.url,
-        pathname: pathname,
+        pathname: uploadRes.pathname,
         contentType: file.type,
         projectId,
         updateId: updateId || undefined
@@ -591,10 +595,9 @@
 
       xhr.addEventListener('error', () => reject(new Error('Upload failed')));
 
-      xhr.open('PUT', `https://blob.vercel-storage.com`);
-      xhr.setRequestHeader('Authorization', `Bearer ${clientToken}`);
-      xhr.setRequestHeader('Content-Type', file.type);
-      xhr.setRequestHeader('x-vercel-blob-pathname', pathname);
+      xhr.open('PUT', `https://blob.vercel-storage.com/${pathname}`);
+      xhr.setRequestHeader('authorization', `Bearer ${clientToken}`);
+      xhr.setRequestHeader('x-content-type', file.type);
       xhr.send(file);
     });
   }

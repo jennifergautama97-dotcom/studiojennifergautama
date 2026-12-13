@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
-import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
+import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
+import { isAuthenticated, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
 
 const MAX_SIZE = 100 * 1024 * 1024; // 100MB
 const ALLOWED_CONTENT_TYPES = [
@@ -15,39 +15,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (!requireEnvVar(res, 'ADMIN_PASSWORD', checkAdminPasswordConfigured())) return;
   if (!requireBlobConfigured(res)) return;
-  if (!requireAuth(req, res)) return;
 
   try {
-    const { pathname, projectId, updateId, contentType } = req.body || {};
+    const body = req.body as HandleUploadBody;
 
-    if (!pathname || !projectId) {
-      return res.status(400).json({ error: 'pathname and projectId are required' });
-    }
+    const jsonResponse = await handleUpload({
+      body,
+      request: req as unknown as Request,
+      onBeforeGenerateToken: async (pathname, clientPayload) => {
+        if (!isAuthenticated(req)) {
+          throw new Error('Not authenticated');
+        }
 
-    if (contentType && !ALLOWED_CONTENT_TYPES.includes(contentType)) {
-      return res.status(400).json({ error: 'Invalid content type' });
-    }
+        const payload = clientPayload ? JSON.parse(clientPayload) : {};
+        const { projectId } = payload;
 
-    const token = process.env.BLOB_READ_WRITE_TOKEN;
-    if (!token) {
-      return res.status(503).json({ error: 'BLOB_READ_WRITE_TOKEN not configured for client uploads' });
-    }
+        if (!projectId) {
+          throw new Error('projectId is required');
+        }
 
-    const clientToken = await generateClientTokenFromReadWriteToken({
-      token,
-      pathname,
-      onUploadCompleted: {
-        callbackUrl: `${req.headers.origin || ''}/api/photos/upload-callback`,
-        tokenPayload: JSON.stringify({ projectId, updateId }),
+        return {
+          allowedContentTypes: ALLOWED_CONTENT_TYPES,
+          maximumSizeInBytes: MAX_SIZE,
+          tokenPayload: clientPayload,
+        };
       },
-      allowedContentTypes: ALLOWED_CONTENT_TYPES,
-      maximumSizeInBytes: MAX_SIZE,
+      onUploadCompleted: async ({ blob, tokenPayload }) => {
+        console.log('Upload completed:', blob.pathname);
+      },
     });
 
-    return res.status(200).json({ clientToken, pathname });
+    return res.status(200).json(jsonResponse);
   } catch (error) {
-    console.error('Error generating upload token:', error);
-    const message = error instanceof Error ? error.message : 'Failed to generate upload token';
+    console.error('Error handling upload:', error);
+    const message = error instanceof Error ? error.message : 'Upload failed';
     return res.status(400).json({ error: message });
   }
 }
