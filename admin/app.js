@@ -172,13 +172,15 @@
 
   // Save project
   async function saveProject() {
+    const challengeText = $('#storyDifficultRequest').value;
+    
     const data = {
       name: $('#projectName').value,
       location: $('#projectLocation').value,
       type: $('#projectType').value,
       status: $('#projectStatus').value,
-      storyDifficultRequest: $('#storyDifficultRequest').value,
-      storyConstraints: $('#storyConstraints').value,
+      storyDifficultRequest: challengeText,
+      storyConstraints: '',
       storySolution: $('#storySolution').value,
       storyProudDetail: $('#storyProudDetail').value,
       storyNotes: $('#storyNotes').value,
@@ -517,23 +519,21 @@
 
   async function directUpload(file, projectId, updateId) {
     const pathname = `admin/photos/${projectId}/${Date.now()}-${file.name}`;
-    const clientPayload = JSON.stringify({ projectId, updateId });
 
     const tokenRes = await fetch('/api/photos/upload-token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        type: 'blob.generate-client-token',
-        payload: {
-          pathname,
-          callbackUrl: window.location.origin + '/api/photos/upload-token',
-          clientPayload,
-        }
+        pathname,
+        projectId,
+        updateId: updateId || undefined,
+        contentType: file.type
       })
     });
 
     if (!tokenRes.ok) {
-      throw new Error('Failed to get upload token');
+      const err = await tokenRes.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to get upload token');
     }
 
     const { clientToken } = await tokenRes.json();
@@ -551,7 +551,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         url: uploadRes.url,
-        pathname: uploadRes.pathname,
+        pathname: pathname,
         contentType: file.type,
         projectId,
         updateId: updateId || undefined
@@ -582,7 +582,7 @@
             const response = JSON.parse(xhr.responseText);
             resolve(response);
           } catch {
-            resolve({ url: xhr.responseText, pathname });
+            resolve({ url: `https://blob.vercel-storage.com/${pathname}`, pathname });
           }
         } else {
           reject(new Error(`Upload failed: ${xhr.status}`));
@@ -591,10 +591,7 @@
 
       xhr.addEventListener('error', () => reject(new Error('Upload failed')));
 
-      const tokenData = JSON.parse(atob(clientToken.split('.')[1]));
-      const uploadUrl = tokenData.url || `https://blob.vercel-storage.com/${pathname}`;
-      
-      xhr.open('PUT', uploadUrl);
+      xhr.open('PUT', `https://blob.vercel-storage.com`);
       xhr.setRequestHeader('Authorization', `Bearer ${clientToken}`);
       xhr.setRequestHeader('Content-Type', file.type);
       xhr.setRequestHeader('x-vercel-blob-pathname', pathname);
