@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
+import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
 import { getProjects } from '../_lib/blob';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -16,7 +16,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const projects = await getProjects();
     return res.status(200).json(projects);
   } catch (error) {
-    console.error('Error fetching projects:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    handleBlobError(error, res);
   }
 }

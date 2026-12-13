@@ -99,40 +99,56 @@ function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substring(2, 9);
 }
 
-export async function getAdminData(): Promise<AdminData> {
-  try {
-    const accessMode = await getAccessMode();
-    const blobs = await list({ prefix: DATA_BLOB_PATH });
-    const dataBlob = blobs.blobs.find(b => b.pathname === DATA_BLOB_PATH);
-    
-    if (!dataBlob) {
-      const seededData = await seedProjects();
-      return seededData;
-    }
+export class BlobReadError extends Error {
+  constructor(message: string, public statusCode: number = 503) {
+    super(message);
+    this.name = 'BlobReadError';
+  }
+}
 
-    let data: AdminData;
-    
+export async function getAdminData(): Promise<AdminData> {
+  const accessMode = await getAccessMode();
+  
+  let blobs;
+  try {
+    blobs = await list({ prefix: DATA_BLOB_PATH });
+  } catch (error) {
+    console.error('Error listing blobs:', error);
+    throw new BlobReadError('Failed to access blob storage');
+  }
+  
+  const dataBlob = blobs.blobs.find(b => b.pathname === DATA_BLOB_PATH);
+  
+  if (!dataBlob) {
+    const seededData = await seedProjects();
+    return seededData;
+  }
+
+  let data: AdminData;
+  
+  try {
     if (accessMode === 'private') {
       const result = await get(dataBlob.url, { access: 'private' });
       if (result && result.statusCode === 200 && result.stream) {
         const text = await new Response(result.stream).text();
         data = JSON.parse(text) as AdminData;
       } else {
-        return DEFAULT_DATA;
+        throw new BlobReadError('Failed to read private blob data');
       }
     } else {
       const response = await fetch(dataBlob.url);
       if (!response.ok) {
-        return DEFAULT_DATA;
+        throw new BlobReadError(`Failed to fetch blob: ${response.status}`);
       }
       data = await response.json();
     }
-
-    return migrateData(data);
   } catch (error) {
-    console.error('Error fetching admin data:', error);
-    return DEFAULT_DATA;
+    if (error instanceof BlobReadError) throw error;
+    console.error('Error reading admin data:', error);
+    throw new BlobReadError('Failed to read admin data');
   }
+
+  return migrateData(data);
 }
 
 export async function saveAdminData(data: AdminData): Promise<void> {

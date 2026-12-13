@@ -1034,3 +1034,52 @@ details[open] .collapse-icon {
     max-width: calc(100vw - 32px);
   }
 }
+
+/* Upload progress overlay */
+.upload-progress-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}
+
+.upload-progress-modal {
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  padding: 24px 32px;
+  min-width: 280px;
+  text-align: center;
+}
+
+.upload-progress-filename {
+  font-size: 14px;
+  color: var(--ink-soft);
+  margin-bottom: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.upload-progress-bar {
+  height: 8px;
+  background: var(--bg);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.upload-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+  transition: width 0.15s ease;
+}
+
+.upload-progress-percent {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink);
+}

@@ -1,15 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
+import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
 import { uploadPhoto, createPhoto, getProjectPhotos, isPrivateStore } from '../_lib/blob';
 import type { MediaType } from '../_lib/types';
-
-export const config = {
-  api: {
-    bodyParser: {
-      sizeLimit: '50mb',
-    },
-  },
-};
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -60,7 +52,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     return res.status(200).json(photo);
   } catch (error) {
-    console.error('Error uploading photo:', error);
-    return res.status(500).json({ error: 'Upload failed' });
+    handleBlobError(error, res);
   }
 }

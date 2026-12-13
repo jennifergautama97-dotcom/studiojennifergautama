@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, verifyContentApiToken, checkAdminPasswordConfigured, requireBlobConfigured, checkContentApiTokenConfigured, requireEnvVar } from '../_lib/auth';
+import { requireAuth, verifyContentApiToken, checkAdminPasswordConfigured, requireBlobConfigured, checkContentApiTokenConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
 import { getProjects, createProject, getAdminData } from '../_lib/blob';
 import type { ContentFeedProject, ContentFeedPhoto, ContentFeedUpdate, ContentFeedMedia } from '../_lib/types';
 
@@ -86,8 +86,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json(contentFeed);
     } catch (error) {
-      console.error('Error fetching content feed:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      handleBlobError(error, res);
+      return;
     }
   }
 
@@ -117,8 +117,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json(project);
     } catch (error) {
-      console.error('Error creating project:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      handleBlobError(error, res);
+      return;
     }
   }
 

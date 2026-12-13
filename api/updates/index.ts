@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
+import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
 import { createUpdate, getProjectUpdates } from '../_lib/blob';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -17,8 +17,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const updates = await getProjectUpdates(projectId);
       return res.status(200).json(updates);
     } catch (error) {
-      console.error('Error fetching updates:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      handleBlobError(error, res);
+      return;
     }
   }
 
@@ -38,8 +38,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json(update);
     } catch (error) {
-      console.error('Error creating update:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      handleBlobError(error, res);
+      return;
     }
   }
 

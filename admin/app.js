@@ -474,36 +474,14 @@
       const isImage = file.type.startsWith('image/');
       if (!isVideo && !isImage) continue;
 
-      // Check file size (100MB limit for video)
-      if (isVideo && file.size > 100 * 1024 * 1024) {
-        showToast('Video must be under 100MB', 'error');
+      if (file.size > 100 * 1024 * 1024) {
+        showToast('File must be under 100MB', 'error');
         continue;
       }
 
       try {
-        let processedFile = file;
-        
-        // Resize images
-        if (isImage) {
-          processedFile = await resizeImage(file, 1920);
-        }
-        
-        const base64 = await blobToBase64(processedFile);
-
-        const res = await fetch('/api/photos/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            file: base64,
-            filename: file.name,
-            contentType: file.type,
-            projectId: currentProject.id,
-            updateId: editingUpdateId || undefined
-          })
-        });
-
-        if (res.ok) {
-          const media = await res.json();
+        const media = await uploadMedia(file, currentProject.id, editingUpdateId);
+        if (media) {
           currentPhotos.push(media);
           if (editingUpdateId) {
             currentUpdateMedia.push(media);
@@ -519,6 +497,161 @@
     showToast('Media uploaded', 'success');
   }
 
+  async function uploadMedia(file, projectId, updateId = null) {
+    const isVideo = file.type.startsWith('video/');
+    const isImage = file.type.startsWith('image/');
+    
+    let processedFile = file;
+    if (isImage) {
+      processedFile = await resizeImage(file, 1920);
+    }
+
+    const useDirectUpload = file.size > 3 * 1024 * 1024;
+
+    if (useDirectUpload) {
+      return await directUpload(processedFile, projectId, updateId);
+    } else {
+      return await legacyUpload(processedFile, projectId, updateId);
+    }
+  }
+
+  async function directUpload(file, projectId, updateId) {
+    const pathname = `admin/photos/${projectId}/${Date.now()}-${file.name}`;
+    const clientPayload = JSON.stringify({ projectId, updateId });
+
+    const tokenRes = await fetch('/api/photos/upload-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'blob.generate-client-token',
+        payload: {
+          pathname,
+          callbackUrl: window.location.origin + '/api/photos/upload-token',
+          clientPayload,
+        }
+      })
+    });
+
+    if (!tokenRes.ok) {
+      throw new Error('Failed to get upload token');
+    }
+
+    const { clientToken } = await tokenRes.json();
+
+    showUploadProgress(0, file.name);
+
+    const uploadRes = await uploadWithProgress(file, pathname, clientToken, (progress) => {
+      showUploadProgress(progress, file.name);
+    });
+
+    hideUploadProgress();
+
+    const registerRes = await fetch('/api/photos/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: uploadRes.url,
+        pathname: uploadRes.pathname,
+        contentType: file.type,
+        projectId,
+        updateId: updateId || undefined
+      })
+    });
+
+    if (!registerRes.ok) {
+      throw new Error('Failed to register media');
+    }
+
+    return await registerRes.json();
+  }
+
+  async function uploadWithProgress(file, pathname, clientToken, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable) {
+          const progress = Math.round((e.loaded / e.total) * 100);
+          onProgress(progress);
+        }
+      });
+
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const response = JSON.parse(xhr.responseText);
+            resolve(response);
+          } catch {
+            resolve({ url: xhr.responseText, pathname });
+          }
+        } else {
+          reject(new Error(`Upload failed: ${xhr.status}`));
+        }
+      });
+
+      xhr.addEventListener('error', () => reject(new Error('Upload failed')));
+
+      const tokenData = JSON.parse(atob(clientToken.split('.')[1]));
+      const uploadUrl = tokenData.url || `https://blob.vercel-storage.com/${pathname}`;
+      
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Authorization', `Bearer ${clientToken}`);
+      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.setRequestHeader('x-vercel-blob-pathname', pathname);
+      xhr.send(file);
+    });
+  }
+
+  async function legacyUpload(file, projectId, updateId) {
+    const base64 = await blobToBase64(file);
+
+    const res = await fetch('/api/photos/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        file: base64,
+        filename: file.name,
+        contentType: file.type,
+        projectId,
+        updateId: updateId || undefined
+      })
+    });
+
+    if (!res.ok) {
+      throw new Error('Upload failed');
+    }
+
+    return await res.json();
+  }
+
+  function showUploadProgress(percent, filename) {
+    let container = $('#uploadProgress');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'uploadProgress';
+      container.className = 'upload-progress-overlay';
+      container.innerHTML = `
+        <div class="upload-progress-modal">
+          <div class="upload-progress-filename"></div>
+          <div class="upload-progress-bar">
+            <div class="upload-progress-fill"></div>
+          </div>
+          <div class="upload-progress-percent">0%</div>
+        </div>
+      `;
+      document.body.appendChild(container);
+    }
+    container.querySelector('.upload-progress-filename').textContent = filename;
+    container.querySelector('.upload-progress-fill').style.width = percent + '%';
+    container.querySelector('.upload-progress-percent').textContent = percent + '%';
+    container.hidden = false;
+  }
+
+  function hideUploadProgress() {
+    const container = $('#uploadProgress');
+    if (container) container.hidden = true;
+  }
+
   async function uploadFiles(files) {
     if (!currentProject.id) {
       showToast('Save the project first before uploading photos', 'error');
@@ -526,38 +659,36 @@
     }
 
     $('#uploadText').textContent = 'Uploading...';
+    let uploadedCount = 0;
 
     for (const file of files) {
-      if (!file.type.startsWith('image/')) continue;
+      const isVideo = file.type.startsWith('video/');
+      const isImage = file.type.startsWith('image/');
+      if (!isVideo && !isImage) continue;
+
+      if (file.size > 100 * 1024 * 1024) {
+        showToast('File must be under 100MB', 'error');
+        continue;
+      }
 
       try {
-        const resized = await resizeImage(file, 1920);
-        const base64 = await blobToBase64(resized);
-
-        const res = await fetch('/api/photos/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            file: base64,
-            filename: file.name,
-            contentType: file.type,
-            projectId: currentProject.id
-          })
-        });
-
-        if (res.ok) {
-          const photo = await res.json();
-          currentPhotos.push(photo);
+        const media = await uploadMedia(file, currentProject.id, null);
+        if (media) {
+          currentPhotos.push(media);
+          uploadedCount++;
         }
       } catch (e) {
         console.error('Upload error:', e);
       }
     }
 
-    $('#uploadText').textContent = 'Drop photos here or tap to select';
-    $('#photosTab').textContent = `Photos (${currentPhotos.length})`;
+    $('#uploadText').textContent = 'Drop photos/videos here or tap to select';
+    const generalPhotos = currentPhotos.filter(p => !p.updateId);
+    $('#photosTab').textContent = `Photos (${generalPhotos.length})`;
     renderPhotoGrid();
-    showToast(`${files.length} photo${files.length > 1 ? 's' : ''} uploaded`, 'success');
+    if (uploadedCount > 0) {
+      showToast(`${uploadedCount} file${uploadedCount > 1 ? 's' : ''} uploaded`, 'success');
+    }
   }
 
   async function deletePhoto(photoId) {
