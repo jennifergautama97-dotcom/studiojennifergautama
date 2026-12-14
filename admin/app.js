@@ -471,6 +471,9 @@
       return;
     }
 
+    let uploadedCount = 0;
+    let failedCount = 0;
+
     for (const file of files) {
       const isVideo = file.type.startsWith('video/');
       const isImage = file.type.startsWith('image/');
@@ -485,18 +488,19 @@
         const media = await uploadMedia(file, currentProject.id, editingUpdateId);
         if (media) {
           currentPhotos.push(media);
+          uploadedCount++;
           if (editingUpdateId) {
             currentUpdateMedia.push(media);
           }
         }
       } catch (e) {
         console.error('Upload error:', e);
-        showToast('Upload failed', 'error');
+        failedCount++;
       }
     }
 
     renderUpdateMediaGrid();
-    showToast('Media uploaded', 'success');
+    showUploadResult(uploadedCount, failedCount);
   }
 
   async function uploadMedia(file, projectId, updateId = null) {
@@ -539,32 +543,34 @@
 
     showUploadProgress(0, file.name);
 
-    await new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
+    try {
+      await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
       
-      xhr.upload.addEventListener('progress', (e) => {
-        if (e.lengthComputable) {
-          const progress = Math.round((e.loaded / e.total) * 100);
-          showUploadProgress(progress, file.name);
-        }
+        xhr.upload.addEventListener('progress', (e) => {
+          if (e.lengthComputable) {
+            const progress = Math.round((e.loaded / e.total) * 100);
+            showUploadProgress(progress, file.name);
+          }
+        });
+
+        xhr.addEventListener('load', () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(new Error(`Upload failed: ${xhr.status}`));
+          }
+        });
+
+        xhr.addEventListener('error', () => reject(new Error('Upload failed')));
+
+        xhr.open('PUT', uploadUrl);
+        xhr.setRequestHeader('Content-Type', file.type);
+        xhr.send(file);
       });
-
-      xhr.addEventListener('load', () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve();
-        } else {
-          reject(new Error(`Upload failed: ${xhr.status}`));
-        }
-      });
-
-      xhr.addEventListener('error', () => reject(new Error('Upload failed')));
-
-      xhr.open('PUT', uploadUrl);
-      xhr.setRequestHeader('Content-Type', file.type);
-      xhr.send(file);
-    });
-
-    hideUploadProgress();
+    } finally {
+      hideUploadProgress();
+    }
 
     const registerRes = await fetch('/api/photos/upload?step=register', {
       method: 'POST',
@@ -636,6 +642,15 @@
     if (container) container.hidden = true;
   }
 
+  function showUploadResult(uploadedCount, failedCount) {
+    if (uploadedCount > 0) {
+      showToast(`${uploadedCount} file${uploadedCount > 1 ? 's' : ''} uploaded`, 'success');
+    }
+    if (failedCount > 0) {
+      showToast(`${failedCount} file${failedCount > 1 ? 's' : ''} failed to upload. Please try again.`, 'error');
+    }
+  }
+
   async function uploadFiles(files) {
     if (!currentProject.id) {
       showToast('Save the project first before uploading photos', 'error');
@@ -644,6 +659,7 @@
 
     $('#uploadText').textContent = 'Uploading...';
     let uploadedCount = 0;
+    let failedCount = 0;
 
     for (const file of files) {
       const isVideo = file.type.startsWith('video/');
@@ -663,6 +679,7 @@
         }
       } catch (e) {
         console.error('Upload error:', e);
+        failedCount++;
       }
     }
 
@@ -670,9 +687,7 @@
     const generalPhotos = currentPhotos.filter(p => !p.updateId);
     $('#photosTab').textContent = `Photos (${generalPhotos.length})`;
     renderPhotoGrid();
-    if (uploadedCount > 0) {
-      showToast(`${uploadedCount} file${uploadedCount > 1 ? 's' : ''} uploaded`, 'success');
-    }
+    showUploadResult(uploadedCount, failedCount);
   }
 
   async function deletePhoto(photoId) {
@@ -920,7 +935,9 @@
       uploadFiles(e.dataTransfer.files);
     });
     fileInput.addEventListener('change', () => {
-      if (fileInput.files.length) uploadFiles(fileInput.files);
+      if (fileInput.files.length) uploadFiles(Array.from(fileInput.files));
+      // Clear so the same file can be picked again after a failure
+      fileInput.value = '';
     });
 
     // Photo modal
@@ -960,7 +977,8 @@
       uploadUpdateMedia(e.dataTransfer.files);
     });
     updateFileInput.addEventListener('change', () => {
-      if (updateFileInput.files.length) uploadUpdateMedia(updateFileInput.files);
+      if (updateFileInput.files.length) uploadUpdateMedia(Array.from(updateFileInput.files));
+      // Clearing the input empties its live FileList, hence the copy above
       updateFileInput.value = '';
     });
 
