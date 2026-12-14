@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
-import { isPrivateStore } from '../_lib/blob';
+import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from './auth';
+import { isPrivateStore } from './blob';
 
 const MAX_SIZE = 100 * 1024 * 1024; // 100MB
 const ALLOWED_TYPES = [
@@ -8,7 +8,7 @@ const ALLOWED_TYPES = [
   'video/mp4', 'video/webm', 'video/quicktime', 'video/mov'
 ];
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export async function handlePresign(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }

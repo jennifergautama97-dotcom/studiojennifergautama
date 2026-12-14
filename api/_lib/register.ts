@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
-import { createPhoto, getProjectPhotos, isPrivateStore } from '../_lib/blob';
-import type { MediaType } from '../_lib/types';
+import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from './auth';
+import { createPhoto, getProjectPhotos, isPrivateStore } from './blob';
+import type { MediaType } from './types';
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export async function handleRegister(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }

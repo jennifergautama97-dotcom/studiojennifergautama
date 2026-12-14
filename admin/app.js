@@ -518,7 +518,7 @@
   }
 
   async function uploadWithPresignedUrl(file, projectId, updateId) {
-    const presignRes = await fetch('/api/photos/presign', {
+    const presignRes = await fetch('/api/photos/upload?step=presign', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -566,7 +566,7 @@
 
     hideUploadProgress();
 
-    const registerRes = await fetch('/api/photos/register', {
+    const registerRes = await fetch('/api/photos/upload?step=register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

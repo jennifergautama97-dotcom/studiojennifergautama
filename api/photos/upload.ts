@@ -1,9 +1,16 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
 import { uploadPhoto, createPhoto, getProjectPhotos, isPrivateStore } from '../_lib/blob';
+import { handlePresign } from '../_lib/presign';
+import { handleRegister } from '../_lib/register';
 import type { MediaType } from '../_lib/types';
 
+// Vercel Hobby allows 12 functions per deployment and every file in api/ outside _lib is one,
+// so the direct-upload steps share this function instead of having their own routes.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.query.step === 'presign') return handlePresign(req, res);
+  if (req.query.step === 'register') return handleRegister(req, res);
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
