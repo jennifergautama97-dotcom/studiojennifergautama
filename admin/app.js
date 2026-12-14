@@ -401,6 +401,23 @@
     }
   }
 
+  async function createUpdateFromForm() {
+    const res = await fetch('/api/updates', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectId: currentProject.id,
+        date: $('#updateDate').value,
+        notes: $('#updateNotes').value
+      })
+    });
+    if (!res.ok) throw new Error('Failed to create');
+    const update = await res.json();
+    currentUpdates.unshift(update);
+    $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
+    return update;
+  }
+
   async function saveUpdate() {
     const date = $('#updateDate').value;
     const notes = $('#updateNotes').value;
@@ -411,7 +428,6 @@
     }
 
     try {
-      let update;
       if (editingUpdateId) {
         const res = await fetch(`/api/updates/${editingUpdateId}`, {
           method: 'PUT',
@@ -419,19 +435,12 @@
           body: JSON.stringify({ date, notes })
         });
         if (!res.ok) throw new Error('Failed to update');
-        update = await res.json();
+        const update = await res.json();
         
         const idx = currentUpdates.findIndex(u => u.id === editingUpdateId);
         if (idx !== -1) currentUpdates[idx] = update;
       } else {
-        const res = await fetch('/api/updates', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ projectId: currentProject.id, date, notes })
-        });
-        if (!res.ok) throw new Error('Failed to create');
-        update = await res.json();
-        currentUpdates.unshift(update);
+        await createUpdateFromForm();
       }
 
       hideModal('updateModal');
@@ -484,22 +493,30 @@
         continue;
       }
 
+      showUploadProgress(0, file.name);
       try {
+        // Media is linked by update ID, so a new update has to be saved before its first file
+        if (!editingUpdateId) {
+          editingUpdateId = (await createUpdateFromForm()).id;
+          $('#updateModalTitle').textContent = 'Edit Update';
+          $('#deleteUpdateBtn').hidden = false;
+        }
         const media = await uploadMedia(file, currentProject.id, editingUpdateId);
         if (media) {
           currentPhotos.push(media);
+          currentUpdateMedia.push(media);
           uploadedCount++;
-          if (editingUpdateId) {
-            currentUpdateMedia.push(media);
-          }
         }
       } catch (e) {
         console.error('Upload error:', e);
         failedCount++;
+      } finally {
+        hideUploadProgress();
       }
     }
 
     renderUpdateMediaGrid();
+    renderUpdatesList();
     showUploadResult(uploadedCount, failedCount);
   }
 
@@ -541,36 +558,30 @@
 
     const { uploadUrl, pathname, contentType } = await presignRes.json();
 
-    showUploadProgress(0, file.name);
-
-    try {
-      await new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
       
-        xhr.upload.addEventListener('progress', (e) => {
-          if (e.lengthComputable) {
-            const progress = Math.round((e.loaded / e.total) * 100);
-            showUploadProgress(progress, file.name);
-          }
-        });
-
-        xhr.addEventListener('load', () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve();
-          } else {
-            reject(new Error(`Upload failed: ${xhr.status}`));
-          }
-        });
-
-        xhr.addEventListener('error', () => reject(new Error('Upload failed')));
-
-        xhr.open('PUT', uploadUrl);
-        xhr.setRequestHeader('Content-Type', file.type);
-        xhr.send(file);
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable) {
+          const progress = Math.round((e.loaded / e.total) * 100);
+          showUploadProgress(progress, file.name);
+        }
       });
-    } finally {
-      hideUploadProgress();
-    }
+
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve();
+        } else {
+          reject(new Error(`Upload failed: ${xhr.status}`));
+        }
+      });
+
+      xhr.addEventListener('error', () => reject(new Error('Upload failed')));
+
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.send(file);
+    });
 
     const registerRes = await fetch('/api/photos/upload?step=register', {
       method: 'POST',
@@ -671,6 +682,7 @@
         continue;
       }
 
+      showUploadProgress(0, file.name);
       try {
         const media = await uploadMedia(file, currentProject.id, null);
         if (media) {
@@ -680,6 +692,8 @@
       } catch (e) {
         console.error('Upload error:', e);
         failedCount++;
+      } finally {
+        hideUploadProgress();
       }
     }
 
