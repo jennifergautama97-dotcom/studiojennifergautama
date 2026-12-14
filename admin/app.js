@@ -724,7 +724,10 @@
     if (!photo) return;
 
     editingPhotoId = photoId;
-    $('#photoModalImg').src = photo.url;
+    const isVideo = photo.mediaType === 'video';
+    $('#photoModalImg').hidden = isVideo;
+    $('#photoModalVideo').hidden = !isVideo;
+    $(isVideo ? '#photoModalVideo' : '#photoModalImg').src = photo.url;
     $('#photoStage').value = photo.stage;
     $('#photoShot').value = photo.shot;
     $('#photoNote').value = photo.note || '';
@@ -847,7 +850,10 @@
   }
 
   function hideModal(id) {
-    $(`#${id}`).hidden = true;
+    const modal = $(`#${id}`);
+    modal.hidden = true;
+    // Hiding a video doesn't stop its sound
+    modal.querySelectorAll('video').forEach(v => v.pause());
   }
 
   // Utility functions
@@ -999,7 +1005,7 @@
     // Close modals on overlay click
     $$('.modal-overlay').forEach(overlay => {
       overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) overlay.hidden = true;
+        if (e.target === overlay) hideModal(overlay.id);
       });
     });
   }
