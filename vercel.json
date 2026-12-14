@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/api/photos/file/:path*", "destination": "/api/photos/file?path=:path*" }
+  ]
+}

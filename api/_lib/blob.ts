@@ -379,12 +379,15 @@ export async function uploadPhoto(
   return { url, pathname };
 }
 
-export async function getPhotoStream(pathname: string): Promise<ReadableStream<Uint8Array> | null> {
+export async function getPhotoStream(
+  pathname: string,
+  range?: string
+): Promise<{ stream: ReadableStream<Uint8Array>; contentRange: string | null } | null> {
   try {
     const accessMode = await getAccessMode();
-    const result = await get(pathname, { access: accessMode });
+    const result = await get(pathname, { access: accessMode, headers: range ? { range } : undefined });
     if (result && result.statusCode === 200 && result.stream) {
-      return result.stream;
+      return { stream: result.stream, contentRange: result.headers.get('content-range') };
     }
     return null;
   } catch (error) {
