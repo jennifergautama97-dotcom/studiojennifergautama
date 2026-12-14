@@ -1,16 +1,16 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
+import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
 import { uploadPhoto, createPhoto, getProjectPhotos, isPrivateStore } from '../_lib/blob';
+import { handlePresign } from '../_lib/presign';
+import { handleRegister } from '../_lib/register';
+import type { MediaType } from '../_lib/types';
 
-export const config = {
-  api: {
-    bodyParser: {
-      sizeLimit: '10mb',
-    },
-  },
-};
-
+// Vercel Hobby allows 12 functions per deployment and every file in api/ outside _lib is one,
+// so the direct-upload steps share this function instead of having their own routes.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.query.step === 'presign') return handlePresign(req, res);
+  if (req.query.step === 'register') return handleRegister(req, res);
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -21,17 +21,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!requireAuth(req, res)) return;
 
   try {
-    const { file, filename, contentType, projectId } = req.body || {};
+    const { file, filename, contentType, projectId, updateId } = req.body || {};
 
     if (!file || !projectId) {
       return res.status(400).json({ error: 'File and projectId are required' });
     }
 
+    const isVideo = contentType?.startsWith('video/');
+    const mediaType: MediaType = isVideo ? 'video' : 'photo';
+    const defaultFilename = isVideo ? 'video.mp4' : 'photo.jpg';
+    const defaultContentType = isVideo ? 'video/mp4' : 'image/jpeg';
+
     const buffer = Buffer.from(file, 'base64');
     const { url, pathname } = await uploadPhoto(
       buffer, 
-      filename || 'photo.jpg', 
-      contentType || 'image/jpeg', 
+      filename || defaultFilename, 
+      contentType || defaultContentType, 
       projectId
     );
 
@@ -40,8 +45,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const photo = await createPhoto({
       projectId,
+      updateId: updateId || undefined,
       url: isPrivateStore() ? `/api/photos/file/${pathname}` : url,
       pathname,
+      mediaType,
       useOnWebsite: false,
       useForContent: true,
       stage: 'after',
@@ -52,7 +59,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     return res.status(200).json(photo);
   } catch (error) {
-    console.error('Error uploading photo:', error);
-    return res.status(500).json({ error: 'Upload failed' });
+    handleBlobError(error, res);
   }
 }

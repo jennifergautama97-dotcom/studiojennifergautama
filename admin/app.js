@@ -6,7 +6,10 @@
   let projects = [];
   let currentProject = null;
   let currentPhotos = [];
+  let currentUpdates = [];
   let editingPhotoId = null;
+  let editingUpdateId = null;
+  let currentUpdateMedia = [];
   let recognition = null;
   let activeRecordingBtn = null;
 
@@ -114,6 +117,7 @@
         const data = await res.json();
         currentProject = data;
         currentPhotos = data.photos || [];
+        currentUpdates = data.updates || [];
       } catch (e) {
         console.error('Error loading project:', e);
         showToast('Failed to load project', 'error');
@@ -133,6 +137,7 @@
         okToShare: true
       };
       currentPhotos = [];
+      currentUpdates = [];
     }
 
     // Populate form
@@ -140,8 +145,12 @@
     $('#projectLocation').value = currentProject.location || '';
     $('#projectType').value = currentProject.type || 'hdb';
     $('#projectStatus').value = currentProject.status || 'in_progress';
-    $('#storyDifficultRequest').value = currentProject.storyDifficultRequest || '';
-    $('#storyConstraints').value = currentProject.storyConstraints || '';
+    
+    // Combined challenge field (backward compatible)
+    const challenge = [currentProject.storyDifficultRequest, currentProject.storyConstraints].filter(Boolean).join('\n\n');
+    $('#storyDifficultRequest').value = challenge || '';
+    $('#storyConstraints').value = '';
+    
     $('#storySolution').value = currentProject.storySolution || '';
     $('#storyProudDetail').value = currentProject.storyProudDetail || '';
     $('#storyNotes').value = currentProject.storyNotes || '';
@@ -150,22 +159,28 @@
     // Update UI
     $('#editorTitle').textContent = projectId ? currentProject.name : 'New Project';
     $('#deleteProjectBtn').hidden = !projectId;
-    $('#photosTab').textContent = `Photos (${currentPhotos.length})`;
+    
+    const generalPhotos = currentPhotos.filter(p => !p.updateId);
+    $('#photosTab').textContent = `Photos (${generalPhotos.length})`;
+    $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
     
     renderPhotoGrid();
+    renderUpdatesList();
     showView('editor');
     switchTab('details');
   }
 
   // Save project
   async function saveProject() {
+    const challengeText = $('#storyDifficultRequest').value;
+    
     const data = {
       name: $('#projectName').value,
       location: $('#projectLocation').value,
       type: $('#projectType').value,
       status: $('#projectStatus').value,
-      storyDifficultRequest: $('#storyDifficultRequest').value,
-      storyConstraints: $('#storyConstraints').value,
+      storyDifficultRequest: challengeText,
+      storyConstraints: '',
       storySolution: $('#storySolution').value,
       storyProudDetail: $('#storyProudDetail').value,
       storyNotes: $('#storyNotes').value,
@@ -226,21 +241,24 @@
   // Photo handling
   function renderPhotoGrid() {
     const container = $('#photoGrid');
+    const generalPhotos = currentPhotos.filter(p => !p.updateId);
     
-    if (currentPhotos.length === 0) {
+    if (generalPhotos.length === 0) {
       container.innerHTML = `
         <div class="empty-state" style="grid-column: 1 / -1;">
           <div class="empty-icon">🖼️</div>
-          <div class="empty-title">No photos yet</div>
-          <p class="empty-text">Upload photos to showcase this project.</p>
+          <div class="empty-title">No general photos</div>
+          <p class="empty-text">Upload photos not tied to a specific update.</p>
         </div>
       `;
       return;
     }
 
-    container.innerHTML = currentPhotos.map(p => `
+    container.innerHTML = generalPhotos.map(p => `
       <div class="photo-item" data-id="${p.id}">
-        <img src="${p.url}" alt="">
+        ${p.mediaType === 'video' ? 
+          `<video src="${p.url}" muted></video><div class="video-indicator">▶</div>` : 
+          `<img src="${p.url}" alt="">`}
         <div class="photo-overlay">
           <div class="photo-tags">
             ${p.useOnWebsite ? '<span class="photo-tag">Web</span>' : ''}
@@ -271,6 +289,379 @@
     });
   }
 
+  // Updates handling
+  function renderUpdatesList() {
+    const container = $('#updatesList');
+    
+    if (currentUpdates.length === 0) {
+      container.innerHTML = `
+        <div class="updates-empty">
+          <div class="updates-empty-icon">📝</div>
+          <div>No updates yet</div>
+          <p class="text-muted">Add site visit updates with photos and notes.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = currentUpdates.map(u => {
+      const updateMedia = currentPhotos.filter(p => p.updateId === u.id);
+      const dateObj = new Date(u.date + 'T00:00:00');
+      const dateStr = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      
+      return `
+        <div class="update-card" data-id="${u.id}">
+          <div class="update-header">
+            <span class="update-date">${dateStr}</span>
+            <span class="update-media-count">${updateMedia.length} media</span>
+          </div>
+          ${u.notes ? `<div class="update-body"><div class="update-notes">${escapeHtml(u.notes)}</div></div>` : ''}
+          ${updateMedia.length > 0 ? `
+            <div class="update-media-preview">
+              ${updateMedia.slice(0, 5).map(m => 
+                m.mediaType === 'video' ? 
+                  `<video class="update-media-thumb" src="${m.url}" muted></video>` :
+                  `<img class="update-media-thumb" src="${m.url}" alt="">`
+              ).join('')}
+              ${updateMedia.length > 5 ? `<span class="update-media-thumb" style="display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink-soft);font-size:12px;">+${updateMedia.length - 5}</span>` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+
+    $$('.update-card').forEach(card => {
+      card.addEventListener('click', () => openUpdateModal(card.dataset.id));
+    });
+  }
+
+  function openUpdateModal(updateId = null) {
+    editingUpdateId = updateId;
+    
+    if (updateId) {
+      const update = currentUpdates.find(u => u.id === updateId);
+      if (!update) return;
+      
+      $('#updateModalTitle').textContent = 'Edit Update';
+      $('#updateDate').value = update.date;
+      $('#updateNotes').value = update.notes || '';
+      $('#deleteUpdateBtn').hidden = false;
+      currentUpdateMedia = currentPhotos.filter(p => p.updateId === updateId);
+    } else {
+      $('#updateModalTitle').textContent = 'Add Update';
+      $('#updateDate').value = new Date().toISOString().split('T')[0];
+      $('#updateNotes').value = '';
+      $('#deleteUpdateBtn').hidden = true;
+      currentUpdateMedia = [];
+    }
+    
+    renderUpdateMediaGrid();
+    showModal('updateModal');
+  }
+
+  function renderUpdateMediaGrid() {
+    const container = $('#updateMediaGrid');
+    
+    if (currentUpdateMedia.length === 0) {
+      container.innerHTML = '';
+      return;
+    }
+
+    container.innerHTML = currentUpdateMedia.map(m => `
+      <div class="media-item" data-id="${m.id}">
+        ${m.mediaType === 'video' ? 
+          `<video src="${m.url}" muted></video><div class="video-indicator">▶</div>` : 
+          `<img src="${m.url}" alt="">`}
+        <div class="media-item-actions">
+          <button type="button" class="media-action-btn delete" data-id="${m.id}" title="Delete">×</button>
+        </div>
+      </div>
+    `).join('');
+
+    container.querySelectorAll('.media-action-btn.delete').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await deleteUpdateMedia(btn.dataset.id);
+      });
+    });
+  }
+
+  async function deleteUpdateMedia(mediaId) {
+    try {
+      const res = await fetch(`/api/photos/${mediaId}`, { method: 'DELETE' });
+      if (res.ok) {
+        currentUpdateMedia = currentUpdateMedia.filter(m => m.id !== mediaId);
+        currentPhotos = currentPhotos.filter(p => p.id !== mediaId);
+        renderUpdateMediaGrid();
+        showToast('Media deleted', 'success');
+      }
+    } catch (e) {
+      console.error('Error deleting media:', e);
+      showToast('Failed to delete media', 'error');
+    }
+  }
+
+  async function createUpdateFromForm() {
+    const res = await fetch('/api/updates', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectId: currentProject.id,
+        date: $('#updateDate').value,
+        notes: $('#updateNotes').value
+      })
+    });
+    if (!res.ok) throw new Error('Failed to create');
+    const update = await res.json();
+    currentUpdates.unshift(update);
+    $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
+    return update;
+  }
+
+  async function saveUpdate() {
+    const date = $('#updateDate').value;
+    const notes = $('#updateNotes').value;
+
+    if (!currentProject.id) {
+      showToast('Save the project first', 'error');
+      return;
+    }
+
+    try {
+      if (editingUpdateId) {
+        const res = await fetch(`/api/updates/${editingUpdateId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date, notes })
+        });
+        if (!res.ok) throw new Error('Failed to update');
+        const update = await res.json();
+        
+        const idx = currentUpdates.findIndex(u => u.id === editingUpdateId);
+        if (idx !== -1) currentUpdates[idx] = update;
+      } else {
+        await createUpdateFromForm();
+      }
+
+      hideModal('updateModal');
+      renderUpdatesList();
+      $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
+      showToast(editingUpdateId ? 'Update saved' : 'Update added', 'success');
+    } catch (e) {
+      console.error('Error saving update:', e);
+      showToast('Failed to save update', 'error');
+    }
+  }
+
+  async function deleteUpdate() {
+    if (!editingUpdateId) return;
+
+    try {
+      const res = await fetch(`/api/updates/${editingUpdateId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Failed to delete');
+      
+      currentPhotos = currentPhotos.filter(p => p.updateId !== editingUpdateId);
+      currentUpdates = currentUpdates.filter(u => u.id !== editingUpdateId);
+      
+      hideModal('deleteUpdateModal');
+      hideModal('updateModal');
+      renderUpdatesList();
+      $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
+      showToast('Update deleted', 'success');
+    } catch (e) {
+      console.error('Error deleting update:', e);
+      showToast('Failed to delete update', 'error');
+    }
+  }
+
+  async function uploadUpdateMedia(files) {
+    if (!currentProject.id) {
+      showToast('Save the project first', 'error');
+      return;
+    }
+
+    let uploadedCount = 0;
+    let failedCount = 0;
+
+    for (const file of files) {
+      const isVideo = file.type.startsWith('video/');
+      const isImage = file.type.startsWith('image/');
+      if (!isVideo && !isImage) continue;
+
+      if (file.size > 100 * 1024 * 1024) {
+        showToast('File must be under 100MB', 'error');
+        continue;
+      }
+
+      showUploadProgress(0, file.name);
+      try {
+        // Media is linked by update ID, so a new update has to be saved before its first file
+        if (!editingUpdateId) {
+          editingUpdateId = (await createUpdateFromForm()).id;
+          $('#updateModalTitle').textContent = 'Edit Update';
+          $('#deleteUpdateBtn').hidden = false;
+        }
+        const media = await uploadMedia(file, currentProject.id, editingUpdateId);
+        if (media) {
+          currentPhotos.push(media);
+          currentUpdateMedia.push(media);
+          uploadedCount++;
+        }
+      } catch (e) {
+        console.error('Upload error:', e);
+        failedCount++;
+      } finally {
+        hideUploadProgress();
+      }
+    }
+
+    renderUpdateMediaGrid();
+    renderUpdatesList();
+    showUploadResult(uploadedCount, failedCount);
+  }
+
+  async function uploadMedia(file, projectId, updateId = null) {
+    const isVideo = file.type.startsWith('video/');
+    const isImage = file.type.startsWith('image/');
+    
+    let processedFile = file;
+    if (isImage) {
+      processedFile = await resizeImage(file, 1920);
+    }
+
+    const usePresigned = processedFile.size > 2 * 1024 * 1024;
+
+    if (usePresigned) {
+      return await uploadWithPresignedUrl(processedFile, projectId, updateId);
+    } else {
+      return await uploadBase64(processedFile, projectId, updateId);
+    }
+  }
+
+  async function uploadWithPresignedUrl(file, projectId, updateId) {
+    const presignRes = await fetch('/api/photos/upload?step=presign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectId,
+        filename: file.name,
+        contentType: file.type,
+        size: file.size,
+        updateId: updateId || undefined
+      })
+    });
+
+    if (!presignRes.ok) {
+      const err = await presignRes.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to get upload URL');
+    }
+
+    const { uploadUrl, pathname, contentType } = await presignRes.json();
+
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable) {
+          const progress = Math.round((e.loaded / e.total) * 100);
+          showUploadProgress(progress, file.name);
+        }
+      });
+
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve();
+        } else {
+          reject(new Error(`Upload failed: ${xhr.status}`));
+        }
+      });
+
+      xhr.addEventListener('error', () => reject(new Error('Upload failed')));
+
+      xhr.open('PUT', uploadUrl);
+      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.send(file);
+    });
+
+    const registerRes = await fetch('/api/photos/upload?step=register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pathname,
+        contentType,
+        projectId,
+        updateId: updateId || undefined
+      })
+    });
+
+    if (!registerRes.ok) {
+      const err = await registerRes.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to register media');
+    }
+
+    return await registerRes.json();
+  }
+
+  async function uploadBase64(file, projectId, updateId) {
+    const base64 = await blobToBase64(file);
+
+    const res = await fetch('/api/photos/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        file: base64,
+        filename: file.name,
+        contentType: file.type,
+        projectId,
+        updateId: updateId || undefined
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Upload failed');
+    }
+
+    return await res.json();
+  }
+
+  function showUploadProgress(percent, filename) {
+    let container = $('#uploadProgress');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'uploadProgress';
+      container.className = 'upload-progress-overlay';
+      container.innerHTML = `
+        <div class="upload-progress-modal">
+          <div class="upload-progress-filename"></div>
+          <div class="upload-progress-bar">
+            <div class="upload-progress-fill"></div>
+          </div>
+          <div class="upload-progress-percent">0%</div>
+        </div>
+      `;
+      document.body.appendChild(container);
+    }
+    container.querySelector('.upload-progress-filename').textContent = filename;
+    container.querySelector('.upload-progress-fill').style.width = percent + '%';
+    container.querySelector('.upload-progress-percent').textContent = percent + '%';
+    container.hidden = false;
+  }
+
+  function hideUploadProgress() {
+    const container = $('#uploadProgress');
+    if (container) container.hidden = true;
+  }
+
+  function showUploadResult(uploadedCount, failedCount) {
+    if (uploadedCount > 0) {
+      showToast(`${uploadedCount} file${uploadedCount > 1 ? 's' : ''} uploaded`, 'success');
+    }
+    if (failedCount > 0) {
+      showToast(`${failedCount} file${failedCount > 1 ? 's' : ''} failed to upload. Please try again.`, 'error');
+    }
+  }
+
   async function uploadFiles(files) {
     if (!currentProject.id) {
       showToast('Save the project first before uploading photos', 'error');
@@ -278,38 +669,39 @@
     }
 
     $('#uploadText').textContent = 'Uploading...';
+    let uploadedCount = 0;
+    let failedCount = 0;
 
     for (const file of files) {
-      if (!file.type.startsWith('image/')) continue;
+      const isVideo = file.type.startsWith('video/');
+      const isImage = file.type.startsWith('image/');
+      if (!isVideo && !isImage) continue;
 
+      if (file.size > 100 * 1024 * 1024) {
+        showToast('File must be under 100MB', 'error');
+        continue;
+      }
+
+      showUploadProgress(0, file.name);
       try {
-        const resized = await resizeImage(file, 1920);
-        const base64 = await blobToBase64(resized);
-
-        const res = await fetch('/api/photos/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            file: base64,
-            filename: file.name,
-            contentType: file.type,
-            projectId: currentProject.id
-          })
-        });
-
-        if (res.ok) {
-          const photo = await res.json();
-          currentPhotos.push(photo);
+        const media = await uploadMedia(file, currentProject.id, null);
+        if (media) {
+          currentPhotos.push(media);
+          uploadedCount++;
         }
       } catch (e) {
         console.error('Upload error:', e);
+        failedCount++;
+      } finally {
+        hideUploadProgress();
       }
     }
 
-    $('#uploadText').textContent = 'Drop photos here or tap to select';
-    $('#photosTab').textContent = `Photos (${currentPhotos.length})`;
+    $('#uploadText').textContent = 'Drop photos/videos here or tap to select';
+    const generalPhotos = currentPhotos.filter(p => !p.updateId);
+    $('#photosTab').textContent = `Photos (${generalPhotos.length})`;
     renderPhotoGrid();
-    showToast(`${files.length} photo${files.length > 1 ? 's' : ''} uploaded`, 'success');
+    showUploadResult(uploadedCount, failedCount);
   }
 
   async function deletePhoto(photoId) {
@@ -332,7 +724,10 @@
     if (!photo) return;
 
     editingPhotoId = photoId;
-    $('#photoModalImg').src = photo.url;
+    const isVideo = photo.mediaType === 'video';
+    $('#photoModalImg').hidden = isVideo;
+    $('#photoModalVideo').hidden = !isVideo;
+    $(isVideo ? '#photoModalVideo' : '#photoModalImg').src = photo.url;
     $('#photoStage').value = photo.stage;
     $('#photoShot').value = photo.shot;
     $('#photoNote').value = photo.note || '';
@@ -446,6 +841,7 @@
   function switchTab(tab) {
     $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
     $('#detailsPanel').hidden = tab !== 'details';
+    $('#updatesPanel').hidden = tab !== 'updates';
     $('#photosPanel').hidden = tab !== 'photos';
   }
 
@@ -454,7 +850,10 @@
   }
 
   function hideModal(id) {
-    $(`#${id}`).hidden = true;
+    const modal = $(`#${id}`);
+    modal.hidden = true;
+    // Hiding a video doesn't stop its sound
+    modal.querySelectorAll('video').forEach(v => v.pause());
   }
 
   // Utility functions
@@ -556,7 +955,9 @@
       uploadFiles(e.dataTransfer.files);
     });
     fileInput.addEventListener('change', () => {
-      if (fileInput.files.length) uploadFiles(fileInput.files);
+      if (fileInput.files.length) uploadFiles(Array.from(fileInput.files));
+      // Clear so the same file can be picked again after a failure
+      fileInput.value = '';
     });
 
     // Photo modal
@@ -564,10 +965,47 @@
     $('#cancelPhotoEdit').addEventListener('click', () => hideModal('photoModal'));
     $('#closePhotoModal').addEventListener('click', () => hideModal('photoModal'));
 
+    // Add update button
+    $('#addUpdateBtn').addEventListener('click', () => openUpdateModal(null));
+
+    // Update modal
+    $('#saveUpdateEdit').addEventListener('click', saveUpdate);
+    $('#cancelUpdateEdit').addEventListener('click', () => hideModal('updateModal'));
+    $('#closeUpdateModal').addEventListener('click', () => hideModal('updateModal'));
+    $('#deleteUpdateBtn').addEventListener('click', () => showModal('deleteUpdateModal'));
+
+    // Delete update modal
+    $('#confirmDeleteUpdate').addEventListener('click', deleteUpdate);
+    $('#cancelDeleteUpdate').addEventListener('click', () => hideModal('deleteUpdateModal'));
+    $('#closeDeleteUpdateModal').addEventListener('click', () => hideModal('deleteUpdateModal'));
+
+    // Update media upload
+    const updateUploadArea = $('#updateUploadArea');
+    const updateFileInput = $('#updateFileInput');
+    
+    updateUploadArea.addEventListener('click', () => updateFileInput.click());
+    updateUploadArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      updateUploadArea.classList.add('dragover');
+    });
+    updateUploadArea.addEventListener('dragleave', () => {
+      updateUploadArea.classList.remove('dragover');
+    });
+    updateUploadArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      updateUploadArea.classList.remove('dragover');
+      uploadUpdateMedia(e.dataTransfer.files);
+    });
+    updateFileInput.addEventListener('change', () => {
+      if (updateFileInput.files.length) uploadUpdateMedia(Array.from(updateFileInput.files));
+      // Clearing the input empties its live FileList, hence the copy above
+      updateFileInput.value = '';
+    });
+
     // Close modals on overlay click
     $$('.modal-overlay').forEach(overlay => {
       overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) overlay.hidden = true;
+        if (e.target === overlay) hideModal(overlay.id);
       });
     });
   }

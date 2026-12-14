@@ -126,3 +126,13 @@ export function requireAuth(req: VercelRequest, res: VercelResponse): boolean {
   }
   return true;
 }
+
+export function handleBlobError(error: unknown, res: VercelResponse): void {
+  if (error && typeof error === 'object' && 'name' in error && error.name === 'BlobReadError') {
+    const e = error as unknown as { message: string; statusCode?: number };
+    res.status(e.statusCode || 503).json({ error: e.message });
+  } else {
+    console.error('Unexpected error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+}

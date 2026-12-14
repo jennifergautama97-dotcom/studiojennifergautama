@@ -3,17 +3,30 @@ export type ProjectStatus = 'in_progress' | 'completed';
 export type PhotoStage = 'before' | 'during' | 'after' | 'render';
 export type PhotoShot = 'wide' | 'detail';
 
+export type MediaType = 'photo' | 'video';
+
 export interface Photo {
   id: string;
   projectId: string;
+  updateId?: string;
   url: string;
   pathname?: string;
+  mediaType: MediaType;
   useOnWebsite: boolean;
   useForContent: boolean;
   stage: PhotoStage;
   shot: PhotoShot;
   note: string;
   sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Update {
+  id: string;
+  projectId: string;
+  date: string;
+  notes: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -38,7 +51,25 @@ export interface Project {
 export interface AdminData {
   projects: Project[];
   photos: Photo[];
+  updates: Update[];
   version: number;
+}
+
+export interface ContentFeedUpdate {
+  id: string;
+  date: string;
+  notes: string;
+  updatedAt: string;
+  media: ContentFeedMedia[];
+}
+
+export interface ContentFeedMedia {
+  id: string;
+  url: string;
+  type: MediaType;
+  stage: PhotoStage;
+  shot: PhotoShot;
+  note: string;
 }
 
 export interface ContentFeedProject {
@@ -54,6 +85,7 @@ export interface ContentFeedProject {
   storyNotes: string;
   updatedAt: string;
   photos: ContentFeedPhoto[];
+  updates: ContentFeedUpdate[];
 }
 
 export interface ContentFeedPhoto {

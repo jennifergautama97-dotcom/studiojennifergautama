@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
+import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
 import { updatePhoto, deletePhoto } from '../_lib/blob';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -17,14 +17,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       const body = req.body || {};
       
-      const photo = await updatePhoto(id, {
+      const updateData: Parameters<typeof updatePhoto>[1] = {
         useOnWebsite: body.useOnWebsite,
         useForContent: body.useForContent,
         stage: body.stage,
         shot: body.shot,
         note: body.note,
         sortOrder: body.sortOrder,
-      });
+      };
+      
+      if ('updateId' in body) {
+        updateData.updateId = body.updateId;
+      }
+      
+      const photo = await updatePhoto(id, updateData);
 
       if (!photo) {
         return res.status(404).json({ error: 'Photo not found' });
@@ -32,8 +38,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json(photo);
     } catch (error) {
-      console.error('Error updating photo:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      handleBlobError(error, res);
+      return;
     }
   }
 
@@ -47,8 +53,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(200).json({ success: true });
     } catch (error) {
-      console.error('Error deleting photo:', error);
-      return res.status(500).json({ error: 'Internal server error' });
+      handleBlobError(error, res);
+      return;
     }
   }
 
