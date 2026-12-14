@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from './auth';
-import { isPrivateStore } from './blob';
+import { getAccessMode } from './blob';
 
 const MAX_SIZE = 100 * 1024 * 1024; // 100MB
 const ALLOWED_TYPES = [
@@ -43,7 +43,7 @@ export async function handlePresign(req: VercelRequest, res: VercelResponse) {
       validUntil,
     });
 
-    const access = isPrivateStore() ? 'private' : 'public';
+    const access = await getAccessMode();
     
     const { presignedUrl } = await presignUrl(signedToken, {
       pathname,

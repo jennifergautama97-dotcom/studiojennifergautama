@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { head } from '@vercel/blob';
 import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from './auth';
 import { createPhoto, getProjectPhotos, isPrivateStore } from './blob';
 import type { MediaType } from './types';
@@ -22,17 +23,15 @@ export async function handleRegister(req: VercelRequest, res: VercelResponse) {
     const isVideo = contentType?.startsWith('video/');
     const mediaType: MediaType = isVideo ? 'video' : 'photo';
 
+    const { url } = await head(pathname);
+
     const existingPhotos = await getProjectPhotos(projectId);
     const maxSortOrder = existingPhotos.reduce((max, p) => Math.max(max, p.sortOrder), -1);
-
-    const displayUrl = isPrivateStore() 
-      ? `/api/photos/file/${pathname}` 
-      : `https://${process.env.BLOB_STORE_ID || 'blob'}.public.blob.vercel-storage.com/${pathname}`;
 
     const photo = await createPhoto({
       projectId,
       updateId: updateId || undefined,
-      url: displayUrl,
+      url: isPrivateStore() ? `/api/photos/file/${pathname}` : url,
       pathname,
       mediaType,
       useOnWebsite: false,

@@ -4,8 +4,7 @@
     "vercel-build": "echo 'No build required for static site'"
   },
   "dependencies": {
-    "@vercel/blob": "^2.9.0",
-    "playwright": "^1.66.0"
+    "@vercel/blob": "^2.9.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

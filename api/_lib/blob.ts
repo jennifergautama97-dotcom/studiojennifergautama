@@ -73,7 +73,7 @@ async function detectAccessMode(): Promise<BlobAccessType> {
   return detectedAccessMode;
 }
 
-async function getAccessMode(): Promise<BlobAccessType> {
+export async function getAccessMode(): Promise<BlobAccessType> {
   return await detectAccessMode();
 }
 
