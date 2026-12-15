@@ -570,3 +570,14 @@ footer {
   .bl-swatches { grid-template-columns: repeat(2, 1fr); }
   .bl-closing { padding: 60px 0; }
 }
+
+.bl-sub a, .bl-meta-link { border-bottom: 1px solid var(--line); transition: border-color .2s; }
+.bl-sub a:hover, .bl-meta-link:hover { border-color: var(--ink-soft); }
+.bl-tap-hint { display: none; }
+@media (max-width: 640px) { .bl-tap-hint { display: inline; } }
+
+/* ---------- larger tap areas for small text links (no visual change) ---------- */
+nav .logo, nav .links a, .back-link, .contact .cta, footer a, .bl-meta-link { position: relative; }
+nav .logo::after, nav .links a::after, .back-link::after, .contact .cta::after, footer a::after, .bl-meta-link::after {
+  content: ""; position: absolute; inset: -13px -6px;
+}
