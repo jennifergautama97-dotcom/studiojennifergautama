@@ -38,6 +38,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .map((p): ContentFeedPhoto => ({
             id: p.id,
             url: new URL(p.url, siteUrl).href,
+            type: p.mediaType || 'photo',
             stage: p.stage,
             shot: p.shot,
             note: p.note,

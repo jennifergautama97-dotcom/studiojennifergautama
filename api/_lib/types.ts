@@ -49,10 +49,31 @@ export interface Project {
   updatedAt: string;
 }
 
+export interface ProjectListItem extends Project {
+  updateCount: number;
+  photoCount: number;
+  videoCount: number;
+}
+
+// A finished reel made outside the admin and sent to Jennifer
+export interface Video {
+  id: string;
+  title: string;
+  caption: string;
+  url: string;
+  pathname: string;
+  projectIds: string[];
+  updateIds: string[];
+  posted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AdminData {
   projects: Project[];
   photos: Photo[];
   updates: Update[];
+  videos: Video[];
   version: number;
 }
 
@@ -93,6 +114,7 @@ export interface ContentFeedProject {
 export interface ContentFeedPhoto {
   id: string;
   url: string;
+  type: MediaType;
   stage: PhotoStage;
   shot: PhotoShot;
   note: string;
