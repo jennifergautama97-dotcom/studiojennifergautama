@@ -17,6 +17,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     try {
       const data = await getAdminData();
+      const siteUrl = `https://${req.headers.host}`;
       const sinceParam = req.query.since as string | undefined;
       const sinceDate = sinceParam ? new Date(sinceParam) : null;
 
@@ -36,7 +37,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .sort((a, b) => a.sortOrder - b.sortOrder)
           .map((p): ContentFeedPhoto => ({
             id: p.id,
-            url: p.url,
+            url: new URL(p.url, siteUrl).href,
             stage: p.stage,
             shot: p.shot,
             note: p.note,
@@ -51,7 +52,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               .sort((a, b) => a.sortOrder - b.sortOrder)
               .map((p): ContentFeedMedia => ({
                 id: p.id,
-                url: p.url,
+                url: new URL(p.url, siteUrl).href,
                 type: p.mediaType || 'photo',
                 stage: p.stage,
                 shot: p.shot,
@@ -73,6 +74,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           location: project.location,
           type: project.type,
           status: project.status,
+          summary: project.summary,
           storyDifficultRequest: project.storyDifficultRequest,
           storyConstraints: project.storyConstraints,
           storySolution: project.storySolution,
@@ -106,6 +108,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         location: body.location || '',
         type: body.type || 'other',
         status: body.status || 'in_progress',
+        summary: body.summary || '',
         storyDifficultRequest: body.storyDifficultRequest || '',
         storyConstraints: body.storyConstraints || '',
         storySolution: body.storySolution || '',

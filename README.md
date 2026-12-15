@@ -13,6 +13,7 @@ The admin area at `/admin` allows Jennifer to manage projects, add progress upda
 ### Features
 
 - **Projects:** Name, location, type (HDB/Condo/Landed/Commercial), status, sharing toggle
+- **Summary:** What the project is about
 - **Project Brief:** Overall story fields (collapsible) for social media content
 - **Updates:** Timeline of site visit updates, each with date, notes, and media
 - **Media:** Photos and videos (up to 50MB via API, larger via direct upload)
@@ -47,7 +48,7 @@ Push to main - site auto-deploys. Admin will be at `/admin`.
 #### 4. First Use
 
 1. Go to `/admin` and login with your `ADMIN_PASSWORD`
-2. The 9 existing projects are automatically seeded on first data access
+2. The 9 existing projects are automatically seeded on first data access, with the summary and photos from their public pages
 3. Edit projects to add stories, updates, and photos
 
 ### Content Feed API
@@ -74,6 +75,7 @@ Filter by date: `?since=2024-01-01T00:00:00.000Z` (catches projects OR updates c
     "location": "...",
     "type": "hdb|condo|landed|commercial|other",
     "status": "in_progress|completed",
+    "summary": "...",
     "storyDifficultRequest": "...",
     "storyConstraints": "...",
     "storySolution": "...",

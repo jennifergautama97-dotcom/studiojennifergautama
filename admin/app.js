@@ -129,6 +129,7 @@
         location: '',
         type: 'hdb',
         status: 'in_progress',
+        summary: '',
         storyDifficultRequest: '',
         storyConstraints: '',
         storySolution: '',
@@ -145,6 +146,7 @@
     $('#projectLocation').value = currentProject.location || '';
     $('#projectType').value = currentProject.type || 'hdb';
     $('#projectStatus').value = currentProject.status || 'in_progress';
+    $('#projectSummary').value = currentProject.summary || '';
     
     // Combined challenge field (backward compatible)
     const challenge = [currentProject.storyDifficultRequest, currentProject.storyConstraints].filter(Boolean).join('\n\n');
@@ -179,6 +181,7 @@
       location: $('#projectLocation').value,
       type: $('#projectType').value,
       status: $('#projectStatus').value,
+      summary: $('#projectSummary').value,
       storyDifficultRequest: challengeText,
       storyConstraints: '',
       storySolution: $('#storySolution').value,

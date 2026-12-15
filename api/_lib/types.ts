@@ -37,6 +37,7 @@ export interface Project {
   location: string;
   type: ProjectType;
   status: ProjectStatus;
+  summary: string;
   storyDifficultRequest: string;
   storyConstraints: string;
   storySolution: string;
@@ -78,6 +79,7 @@ export interface ContentFeedProject {
   location: string;
   type: ProjectType;
   status: ProjectStatus;
+  summary: string;
   storyDifficultRequest: string;
   storyConstraints: string;
   storySolution: string;

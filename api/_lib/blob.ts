@@ -1,8 +1,9 @@
 import { put, del, list, get, head, BlobPreconditionFailedError, type BlobAccessType } from '@vercel/blob';
 import type { AdminData, Project, Photo, Update } from './types';
+import { PORTFOLIO } from './portfolio';
 
 const DATA_BLOB_PATH = 'admin/data.json';
-const CURRENT_VERSION = 2;
+const CURRENT_VERSION = 3;
 
 const DEFAULT_DATA: AdminData = {
   projects: [],
@@ -11,9 +12,53 @@ const DEFAULT_DATA: AdminData = {
   version: CURRENT_VERSION,
 };
 
+function findPortfolio(project: Project) {
+  return PORTFOLIO[project.name.trim().toLowerCase()];
+}
+
+// Runs on every read until the next save stores the result, so ids must be the same each time
+function addPortfolioImages(data: AdminData): void {
+  data.photos.forEach((photo, index) => {
+    photo.sortOrder ??= index;
+  });
+  
+  for (const project of data.projects) {
+    const portfolio = findPortfolio(project);
+    if (!portfolio) continue;
+    
+    if (!project.heroImageUrl || project.heroImageUrl === '/utd-cover.jpg') {
+      project.heroImageUrl = portfolio.heroImageUrl;
+    }
+    
+    const firstSortOrder = data.photos
+      .filter(p => p.projectId === project.id)
+      .reduce((max, p) => Math.max(max, p.sortOrder), -1) + 1;
+    portfolio.photos.forEach((photo, index) => {
+      data.photos.push({
+        ...photo,
+        id: `web-${project.id}-${index}`,
+        projectId: project.id,
+        mediaType: 'photo',
+        useOnWebsite: true,
+        useForContent: true,
+        sortOrder: firstSortOrder + index,
+        createdAt: project.createdAt,
+        updatedAt: project.createdAt,
+      });
+    });
+  }
+}
+
 function migrateData(data: AdminData): AdminData {
   if (!data.updates) {
     data.updates = [];
+  }
+  
+  // Only when missing, so a summary cleared in the admin stays cleared
+  for (const project of data.projects) {
+    if (project.summary === undefined) {
+      project.summary = findPortfolio(project)?.summary ?? '';
+    }
   }
   
   for (const photo of data.photos) {
@@ -31,6 +76,10 @@ function migrateData(data: AdminData): AdminData {
       delete u.challengeOrDecision;
       delete u.title;
     }
+  }
+  
+  if (data.version < 3) {
+    addPortfolioImages(data);
   }
   
   if (data.version < CURRENT_VERSION) {
@@ -87,7 +136,7 @@ const SEED_PROJECTS: Array<{
   { name: 'Beth Cafe', location: 'Upper Thomson, Singapore', type: 'commercial', status: 'completed', heroImageUrl: '/hero.jpg' },
   { name: 'Ang Mo Kio', location: 'Singapore', type: 'hdb', status: 'completed', heroImageUrl: '/cindy-hero.jpg' },
   { name: 'Rumah Nyata', location: 'Jakarta, Indonesia', type: 'landed', status: 'in_progress', heroImageUrl: '/rumah-hero.jpg' },
-  { name: 'UTD Integrated Complex', location: 'Vientiane, Laos', type: 'commercial', status: 'in_progress', heroImageUrl: '/utd-cover.jpg' },
+  { name: 'UTD Integrated Complex', location: 'Vientiane, Laos', type: 'commercial', status: 'in_progress', heroImageUrl: '/bloom-day.jpg' },
   { name: 'Keat Hong Grange', location: 'Singapore', type: 'hdb', status: 'in_progress', heroImageUrl: '/held-living-hero.jpg' },
   { name: 'Ghim Moh', location: 'Singapore', type: 'hdb', status: 'in_progress', heroImageUrl: '/ghim-moh-hero.jpg' },
   { name: 'Circuit Road', location: 'Singapore', type: 'hdb', status: 'in_progress', heroImageUrl: '/room-hero.jpg' },
@@ -194,6 +243,8 @@ async function changeAdminData<T>(change: (data: AdminData) => T | null): Promis
 
 async function deletePhotoFiles(photos: Photo[]): Promise<void> {
   for (const photo of photos) {
+    // Website images are part of the site itself, not the blob store
+    if (!photo.pathname && photo.url.startsWith('/')) continue;
     try {
       await del(photo.pathname || photo.url);
     } catch (e) {
@@ -211,6 +262,7 @@ async function seedProjects(): Promise<{ data: AdminData; etag: string }> {
     location: p.location,
     type: p.type,
     status: p.status,
+    summary: PORTFOLIO[p.name.toLowerCase()]?.summary ?? '',
     storyDifficultRequest: '',
     storyConstraints: '',
     storySolution: '',
@@ -228,9 +280,15 @@ async function seedProjects(): Promise<{ data: AdminData; etag: string }> {
     updates: [],
     version: CURRENT_VERSION,
   };
+  addPortfolioImages(data);
   
   const etag = await saveAdminData(data);
   return { data, etag };
+}
+
+// Requests only send the fields they change. Spreading the missing ones as undefined would erase them.
+function withoutUndefined<T extends object>(changes: T): T {
+  return Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as T;
 }
 
 export async function getProjects(): Promise<Project[]> {
@@ -264,7 +322,7 @@ export async function updateProject(id: string, updates: Partial<Omit<Project, '
     
     data.projects[index] = {
       ...data.projects[index],
-      ...updates,
+      ...withoutUndefined(updates),
       updatedAt: new Date().toISOString(),
     };
     return data.projects[index];
@@ -326,7 +384,7 @@ export async function updatePhoto(id: string, updates: Partial<Omit<Photo, 'id' 
     
     data.photos[index] = {
       ...data.photos[index],
-      ...otherUpdates,
+      ...withoutUndefined(otherUpdates),
       updatedAt: now,
     };
     

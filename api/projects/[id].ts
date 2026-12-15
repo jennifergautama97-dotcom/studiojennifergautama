@@ -39,6 +39,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         location: body.location,
         type: body.type,
         status: body.status,
+        summary: body.summary,
         storyDifficultRequest: body.storyDifficultRequest,
         storyConstraints: body.storyConstraints,
         storySolution: body.storySolution,
