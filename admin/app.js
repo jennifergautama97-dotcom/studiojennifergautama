@@ -32,7 +32,7 @@
       const res = await fetch('/api/auth/check');
       const data = await res.json();
       if (!data.authenticated) {
-        window.location.href = '/admin/login.html?redirect=' + encodeURIComponent(window.location.pathname);
+        window.location.href = '/admin/login.html?redirect=' + encodeURIComponent(window.location.pathname + window.location.hash);
         return false;
       }
       return true;
@@ -98,7 +98,13 @@
             <span class="badge badge-status">${p.status === 'in_progress' ? 'In Progress' : 'Completed'}</span>
             ${p.okToShare ? '<span class="badge badge-share">OK to share</span>' : ''}
           </div>
+          <div class="count-bubbles">
+            ${countBubble(p.updateCount, 'update')}
+            ${countBubble(p.photoCount, 'photo')}
+            ${p.videoCount ? countBubble(p.videoCount, 'video') : ''}
+          </div>
         </div>
+        <button type="button" class="btn btn-secondary btn-sm quick-update" data-id="${p.id}">+ Update</button>
       </div>
     `).join('');
 
@@ -106,6 +112,22 @@
     $$('.project-card').forEach(card => {
       card.addEventListener('click', () => openProjectEditor(card.dataset.id));
     });
+
+    $$('.quick-update').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (await openProjectEditor(btn.dataset.id)) openUpdateModal(null);
+      });
+    });
+  }
+
+  function countBubble(count, label) {
+    return `<span class="count-bubble ${count ? '' : 'empty'}"><strong>${count}</strong> ${label}${count === 1 ? '' : 's'}</span>`;
+  }
+
+  function updateTabCounts() {
+    $('#photosTab').textContent = `General photos (${currentPhotos.filter(p => !p.updateId).length})`;
+    $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
   }
 
   // Open project editor
@@ -121,7 +143,7 @@
       } catch (e) {
         console.error('Error loading project:', e);
         showToast('Failed to load project', 'error');
-        return;
+        return false;
       }
     } else {
       currentProject = {
@@ -162,14 +184,12 @@
     $('#editorTitle').textContent = projectId ? currentProject.name : 'New Project';
     $('#deleteProjectBtn').hidden = !projectId;
     
-    const generalPhotos = currentPhotos.filter(p => !p.updateId);
-    $('#photosTab').textContent = `Photos (${generalPhotos.length})`;
-    $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
-    
+    updateTabCounts();
     renderPhotoGrid();
     renderUpdatesList();
     showView('editor');
-    switchTab('details');
+    switchTab(projectId ? 'updates' : 'details');
+    return true;
   }
 
   // Save project
@@ -381,6 +401,10 @@
       </div>
     `).join('');
 
+    container.querySelectorAll('.media-item').forEach(item => {
+      item.addEventListener('click', () => openPhotoModal(item.dataset.id));
+    });
+
     container.querySelectorAll('.media-action-btn.delete').forEach(btn => {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -417,7 +441,7 @@
     if (!res.ok) throw new Error('Failed to create');
     const update = await res.json();
     currentUpdates.unshift(update);
-    $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
+    updateTabCounts();
     return update;
   }
 
@@ -448,7 +472,7 @@
 
       hideModal('updateModal');
       renderUpdatesList();
-      $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
+      updateTabCounts();
       showToast(editingUpdateId ? 'Update saved' : 'Update added', 'success');
     } catch (e) {
       console.error('Error saving update:', e);
@@ -469,7 +493,7 @@
       hideModal('deleteUpdateModal');
       hideModal('updateModal');
       renderUpdatesList();
-      $('#updatesTab').textContent = `Updates (${currentUpdates.length})`;
+      updateTabCounts();
       showToast('Update deleted', 'success');
     } catch (e) {
       console.error('Error deleting update:', e);
@@ -701,8 +725,7 @@
     }
 
     $('#uploadText').textContent = 'Drop photos/videos here or tap to select';
-    const generalPhotos = currentPhotos.filter(p => !p.updateId);
-    $('#photosTab').textContent = `Photos (${generalPhotos.length})`;
+    updateTabCounts();
     renderPhotoGrid();
     showUploadResult(uploadedCount, failedCount);
   }
@@ -712,7 +735,7 @@
       const res = await fetch(`/api/photos/${photoId}`, { method: 'DELETE' });
       if (res.ok) {
         currentPhotos = currentPhotos.filter(p => p.id !== photoId);
-        $('#photosTab').textContent = `Photos (${currentPhotos.length})`;
+        updateTabCounts();
         renderPhotoGrid();
         showToast('Photo deleted', 'success');
       }
@@ -761,6 +784,8 @@
         const idx = currentPhotos.findIndex(p => p.id === editingPhotoId);
         if (idx !== -1) currentPhotos[idx] = updated;
         
+        currentUpdateMedia = currentUpdateMedia.map(m => m.id === updated.id ? updated : m);
+        
         renderPhotoGrid();
         hideModal('photoModal');
         showToast('Photo updated', 'success');
@@ -768,6 +793,117 @@
     } catch (e) {
       console.error('Error updating photo:', e);
       showToast('Failed to update photo', 'error');
+    }
+  }
+
+  // Finished videos
+  async function openVideos() {
+    showView('videos');
+    try {
+      const res = await fetch('/api/videos');
+      if (!res.ok) throw new Error('Failed to load videos');
+      renderVideos(await res.json());
+    } catch (e) {
+      console.error('Error loading videos:', e);
+      showToast('Failed to load videos', 'error');
+    }
+  }
+
+  function renderVideos(videos) {
+    const container = $('#videosList');
+
+    if (videos.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state" style="grid-column: 1 / -1;">
+          <div class="empty-icon">🎬</div>
+          <div class="empty-title">No videos yet</div>
+          <p class="empty-text">Finished videos made from your updates will appear here.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = videos.map(v => `
+      <div class="card video-card" data-id="${v.id}">
+        <video src="${v.url}#t=0.1" controls playsinline preload="metadata"></video>
+        <div class="video-body">
+          <div class="project-name">${escapeHtml(v.title)}</div>
+          <div class="video-caption">${escapeHtml(v.caption)}</div>
+          <div class="video-actions">
+            <button type="button" class="btn btn-primary btn-sm save-video">Save video</button>
+            <button type="button" class="btn btn-secondary btn-sm copy-caption">Copy caption</button>
+          </div>
+          <label class="video-posted"><input type="checkbox" ${v.posted ? 'checked' : ''}> Posted</label>
+        </div>
+      </div>
+    `).join('');
+
+    $$('.video-card').forEach(card => {
+      const video = videos.find(v => v.id === card.dataset.id);
+      const saveBtn = card.querySelector('.save-video');
+      saveBtn.addEventListener('click', () => saveVideo(video, saveBtn));
+      card.querySelector('.copy-caption').addEventListener('click', () => copyCaption(video.caption));
+      card.querySelector('.video-posted input').addEventListener('change', (e) => setPosted(video, e.target));
+    });
+  }
+
+  // On phones the share sheet is the only way to get a video into Photos or straight to Instagram
+  async function saveVideo(video, btn) {
+    try {
+      if (!video.file) {
+        btn.disabled = true;
+        btn.textContent = 'Getting video...';
+        const res = await fetch(video.url);
+        if (!res.ok) throw new Error('Failed to download video');
+        const name = video.title.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase();
+        video.file = new File([await res.blob()], `${name}.mp4`, { type: 'video/mp4' });
+      }
+
+      const isPhone = window.matchMedia('(hover: none)').matches;
+      if (isPhone && navigator.canShare?.({ files: [video.file] })) {
+        await navigator.share({ files: [video.file] });
+      } else {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(video.file);
+        link.download = video.file.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      }
+    } catch (e) {
+      if (e.name === 'NotAllowedError') {
+        // A share has to follow a tap closely, and a slow download uses that time up
+        showToast('Video is ready. Tap "Save video" again.');
+      } else if (e.name !== 'AbortError') {
+        console.error('Error saving video:', e);
+        showToast('Failed to save video', 'error');
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Save video';
+    }
+  }
+
+  async function copyCaption(caption) {
+    try {
+      await navigator.clipboard.writeText(caption);
+      showToast('Caption copied', 'success');
+    } catch (e) {
+      showToast('Failed to copy caption', 'error');
+    }
+  }
+
+  async function setPosted(video, checkbox) {
+    try {
+      const res = await fetch(`/api/videos?id=${video.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ posted: checkbox.checked })
+      });
+      if (!res.ok) throw new Error('Failed to update video');
+    } catch (e) {
+      console.error('Error updating video:', e);
+      checkbox.checked = !checkbox.checked;
+      showToast('Failed to save', 'error');
     }
   }
 
@@ -839,6 +975,10 @@
     $('#loadingState').hidden = true;
     $('#projectsView').hidden = view !== 'projects';
     $('#editorView').hidden = view !== 'editor';
+    $('#videosView').hidden = view !== 'videos';
+    $('#navProjects').classList.toggle('active', view !== 'videos');
+    $('#navVideos').classList.toggle('active', view === 'videos');
+    window.scrollTo(0, 0);
   }
 
   function switchTab(tab) {
@@ -920,6 +1060,18 @@
     $('#backToProjects').addEventListener('click', (e) => {
       e.preventDefault();
       showView('projects');
+      loadProjects();
+    });
+
+    $('#navProjects').addEventListener('click', (e) => {
+      e.preventDefault();
+      showView('projects');
+      loadProjects();
+    });
+
+    $('#navVideos').addEventListener('click', (e) => {
+      e.preventDefault();
+      openVideos();
     });
 
     // Save project
@@ -1021,7 +1173,12 @@
     initEventListeners();
     initDictation();
     await loadProjects();
-    showView('projects');
+    // The link sent along with a new video ends in #videos
+    if (window.location.hash === '#videos') {
+      await openVideos();
+    } else {
+      showView('projects');
+    }
   }
 
   init();

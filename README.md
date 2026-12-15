@@ -18,6 +18,7 @@ The admin area at `/admin` allows Jennifer to manage projects, add progress upda
 - **Updates:** Timeline of site visit updates, each with date, notes, and media
 - **Media:** Photos and videos (up to 50MB via API, larger via direct upload)
 - **Dictation:** Mic button on text fields for voice input (Web Speech API)
+- **Videos:** Finished reels sent back to Jennifer, with a caption to copy and a save button
 - **Mobile-first:** Designed for on-site use from phone
 
 ### Setup
@@ -29,7 +30,7 @@ Add these in your Vercel project settings (Settings → Environment Variables):
 | Variable | Description |
 |----------|-------------|
 | `ADMIN_PASSWORD` | Password for admin login |
-| `CONTENT_API_TOKEN` | Bearer token for content feed API |
+| `CONTENT_API_TOKEN` | Bearer token for reading the content feed and sending finished videos |
 | `BLOB_STORE_ID` | Vercel Blob store ID (OIDC auth, recommended) |
 | `BLOB_READ_WRITE_TOKEN` | *Or* legacy Blob token (if not using OIDC) |
 
@@ -83,7 +84,7 @@ Filter by date: `?since=2024-01-01T00:00:00.000Z` (catches projects OR updates c
     "storyNotes": "...",
     "updatedAt": "...",
     "photos": [
-      { "id": "...", "url": "...", "stage": "...", "shot": "...", "note": "..." }
+      { "id": "...", "url": "...", "type": "photo|video", "stage": "...", "shot": "...", "note": "..." }
     ],
     "updates": [
       {
@@ -100,6 +101,18 @@ Filter by date: `?since=2024-01-01T00:00:00.000Z` (catches projects OR updates c
 ]
 ```
 
+Media URLs under `/api/photos/file/` need the same `Authorization` header.
+
+### Sending Finished Videos
+
+All with the same `Authorization` header:
+
+1. `POST /api/videos?step=presign` returns `{ uploadUrl, pathname }`
+2. `PUT` the MP4 to `uploadUrl` with `Content-Type: video/mp4`
+3. `POST /api/videos` with `{ pathname, title, caption, projectIds, updateIds }`
+
+It then shows up at `/admin/#videos`. `GET /api/videos` lists what was sent, and `DELETE /api/videos?id=...` takes one back.
+
 ---
 
 ## Technical Notes
@@ -107,4 +120,5 @@ Filter by date: `?since=2024-01-01T00:00:00.000Z` (catches projects OR updates c
 - **Public site:** Static HTML/CSS/JS files in root - unchanged
 - **Admin UI:** Static HTML + vanilla JS in `/admin`
 - **API:** Vercel Serverless Functions in `/api`
+- **Function limit:** Vercel Hobby allows 12 functions per deployment and `/api` now has 12. Add new actions to an existing file
 - **Storage:** Vercel Blob for JSON data and photo uploads

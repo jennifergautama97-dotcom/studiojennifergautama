@@ -51,7 +51,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       mediaType,
       useOnWebsite: false,
       useForContent: true,
-      stage: 'after',
+      // Site visits show work in progress, and the content feed relies on this label
+      stage: updateId ? 'during' : 'after',
       shot: 'wide',
       note: '',
       sortOrder: maxSortOrder + 1,

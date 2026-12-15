@@ -16,7 +16,8 @@
       <div class="admin-header-inner">
         <a href="/admin/" class="admin-logo">Jennifer. G <span>Admin</span></a>
         <nav class="admin-nav">
-          <a href="/admin/" class="active">Projects</a>
+          <a href="/admin/" id="navProjects" class="active">Projects</a>
+          <a href="#videos" id="navVideos">Videos</a>
           <button id="logoutBtn" class="btn btn-ghost btn-sm">Log out</button>
         </nav>
       </div>
@@ -54,7 +55,7 @@
         <div class="tabs">
           <button type="button" class="tab active" data-tab="details">Details</button>
           <button type="button" class="tab" data-tab="updates" id="updatesTab">Updates (0)</button>
-          <button type="button" class="tab" data-tab="photos" id="photosTab">Photos (0)</button>
+          <button type="button" class="tab" data-tab="photos" id="photosTab">General photos (0)</button>
         </div>
 
         <!-- Details tab -->
@@ -205,6 +206,17 @@
           </div>
           <div id="photoGrid" class="photo-grid"></div>
         </div>
+      </div>
+
+      <!-- Finished videos view -->
+      <div id="videosView" hidden>
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Videos</h1>
+            <p class="page-subtitle">Finished and ready to post</p>
+          </div>
+        </div>
+        <div id="videosList" class="video-grid"></div>
       </div>
     </main>
   </div>

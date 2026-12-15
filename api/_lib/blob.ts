@@ -1,5 +1,5 @@
 import { put, del, list, get, head, BlobPreconditionFailedError, type BlobAccessType } from '@vercel/blob';
-import type { AdminData, Project, Photo, Update } from './types';
+import type { AdminData, Project, ProjectListItem, Photo, Update, Video } from './types';
 import { PORTFOLIO } from './portfolio';
 
 const DATA_BLOB_PATH = 'admin/data.json';
@@ -9,6 +9,7 @@ const DEFAULT_DATA: AdminData = {
   projects: [],
   photos: [],
   updates: [],
+  videos: [],
   version: CURRENT_VERSION,
 };
 
@@ -52,6 +53,10 @@ function addPortfolioImages(data: AdminData): void {
 function migrateData(data: AdminData): AdminData {
   if (!data.updates) {
     data.updates = [];
+  }
+  
+  if (!data.videos) {
+    data.videos = [];
   }
   
   // Only when missing, so a summary cleared in the admin stays cleared
@@ -278,6 +283,7 @@ async function seedProjects(): Promise<{ data: AdminData; etag: string }> {
     projects,
     photos: [],
     updates: [],
+    videos: [],
     version: CURRENT_VERSION,
   };
   addPortfolioImages(data);
@@ -291,11 +297,20 @@ function withoutUndefined<T extends object>(changes: T): T {
   return Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as T;
 }
 
-export async function getProjects(): Promise<Project[]> {
+export async function getProjects(): Promise<ProjectListItem[]> {
   const data = await getAdminData();
-  return data.projects.sort((a, b) => 
-    new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-  );
+  return data.projects
+    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+    .map(project => {
+      const media = data.photos.filter(p => p.projectId === project.id);
+      const videoCount = media.filter(p => p.mediaType === 'video').length;
+      return {
+        ...project,
+        updateCount: data.updates.filter(u => u.projectId === project.id).length,
+        photoCount: media.length - videoCount,
+        videoCount,
+      };
+    });
 }
 
 export async function getProject(id: string): Promise<Project | null> {
@@ -550,4 +565,54 @@ export async function getUpdatePhotos(updateId: string): Promise<Photo[]> {
 
 export async function movePhotoToUpdate(photoId: string, updateId: string | null): Promise<Photo | null> {
   return updatePhoto(photoId, { updateId });
+}
+
+export async function getVideos(): Promise<Video[]> {
+  const data = await getAdminData();
+  return data.videos.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createVideo(video: Omit<Video, 'id' | 'createdAt' | 'updatedAt'>): Promise<Video> {
+  const now = new Date().toISOString();
+  const newVideo: Video = {
+    ...video,
+    id: generateId(),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await changeAdminData(data => data.videos.push(newVideo));
+  return newVideo;
+}
+
+export async function updateVideo(id: string, updates: { posted?: boolean }): Promise<Video | null> {
+  return changeAdminData(data => {
+    const index = data.videos.findIndex(v => v.id === id);
+    if (index === -1) return null;
+    
+    data.videos[index] = {
+      ...data.videos[index],
+      ...withoutUndefined(updates),
+      updatedAt: new Date().toISOString(),
+    };
+    return data.videos[index];
+  });
+}
+
+export async function deleteVideo(id: string): Promise<boolean> {
+  const video = await changeAdminData(data => {
+    const index = data.videos.findIndex(v => v.id === id);
+    if (index === -1) return null;
+    return data.videos.splice(index, 1)[0];
+  });
+  if (!video) return false;
+  
+  await del(video.pathname);
+  return true;
+}
+
+// The content token opens only what the content feed lists, not everything in the store
+export async function isInContentFeed(pathname: string): Promise<boolean> {
+  const data = await getAdminData();
+  const photo = data.photos.find(p => p.pathname === pathname);
+  return !!photo?.useForContent && data.projects.some(p => p.id === photo.projectId && p.okToShare);
 }

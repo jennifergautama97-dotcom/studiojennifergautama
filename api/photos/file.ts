@@ -2,8 +2,8 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
-import { getPhotoStream, getPhotoMetadata } from '../_lib/blob';
+import { isAuthenticated, verifyContentApiToken, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from '../_lib/auth';
+import { getPhotoStream, getPhotoMetadata, isInContentFeed } from '../_lib/blob';
 
 // Serves /api/photos/file/<pathname>. vercel.json rewrites that to ?path=<pathname>, because
 // [...path] file names only match nested paths in Next.js.
@@ -15,7 +15,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!requireEnvVar(res, 'ADMIN_PASSWORD', checkAdminPasswordConfigured())) return;
   if (!requireBlobConfigured(res)) return;
 
-  if (!requireAuth(req, res)) return;
+  const hasSession = isAuthenticated(req);
+  if (!hasSession && !verifyContentApiToken(req.headers.authorization)) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
 
   const { path } = req.query;
   if (!path) {
@@ -24,11 +27,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const pathname = Array.isArray(path) ? path.join('/') : path;
   
-  if (!pathname.startsWith('admin/photos/')) {
+  if (!pathname.startsWith('admin/photos/') && !pathname.startsWith('admin/videos/')) {
     return res.status(403).json({ error: 'Access denied' });
   }
 
   try {
+    if (!hasSession && !(await isInContentFeed(pathname))) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
     const metadata = await getPhotoMetadata(pathname);
     if (!metadata) {
       return res.status(404).json({ error: 'File not found' });

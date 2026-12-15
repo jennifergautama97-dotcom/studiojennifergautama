@@ -8,6 +8,23 @@ const ALLOWED_TYPES = [
   'video/mp4', 'video/webm', 'video/quicktime', 'video/mov'
 ];
 
+export async function createUploadUrl(pathname: string): Promise<string> {
+  const { issueSignedToken, presignUrl } = await import('@vercel/blob');
+
+  const signedToken = await issueSignedToken({
+    pathname,
+    operations: ['put'],
+    validUntil: Date.now() + 5 * 60 * 1000,
+  });
+
+  const { presignedUrl } = await presignUrl(signedToken, {
+    pathname,
+    operation: 'put',
+    access: await getAccessMode(),
+  });
+  return presignedUrl;
+}
+
 export async function handlePresign(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -32,27 +49,10 @@ export async function handlePresign(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'File too large. Maximum size is 100MB' });
     }
 
-    const { issueSignedToken, presignUrl } = await import('@vercel/blob');
-    
     const pathname = `admin/photos/${projectId}/${Date.now()}-${filename.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-    const validUntil = Date.now() + 5 * 60 * 1000;
-
-    const signedToken = await issueSignedToken({
-      pathname,
-      operations: ['put'],
-      validUntil,
-    });
-
-    const access = await getAccessMode();
-    
-    const { presignedUrl } = await presignUrl(signedToken, {
-      pathname,
-      operation: 'put',
-      access,
-    });
 
     return res.status(200).json({
-      uploadUrl: presignedUrl,
+      uploadUrl: await createUploadUrl(pathname),
       pathname,
       projectId,
       updateId: updateId || null,
