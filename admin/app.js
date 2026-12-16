@@ -170,19 +170,22 @@
     $('#projectStatus').value = currentProject.status || 'in_progress';
     $('#projectSummary').value = currentProject.summary || '';
     
-    // Combined challenge field (backward compatible)
-    const challenge = [currentProject.storyDifficultRequest, currentProject.storyConstraints].filter(Boolean).join('\n\n');
-    $('#storyDifficultRequest').value = challenge || '';
-    $('#storyConstraints').value = '';
-    
-    $('#storySolution').value = currentProject.storySolution || '';
-    $('#storyProudDetail').value = currentProject.storyProudDetail || '';
-    $('#storyNotes').value = currentProject.storyNotes || '';
+    // Older projects have their brief split across several fields
+    $('#projectBrief').value = [
+      currentProject.storyDifficultRequest,
+      currentProject.storyConstraints,
+      currentProject.storySolution,
+      currentProject.storyProudDetail,
+      currentProject.storyNotes
+    ].filter(Boolean).join('\n\n');
     $('#okToShare').checked = currentProject.okToShare !== false;
 
     // Update UI
     $('#editorTitle').textContent = projectId ? currentProject.name : 'New Project';
     $('#deleteProjectBtn').hidden = !projectId;
+    // Updates and photos are linked by project ID, so they need a created project
+    $('#editorTabs').hidden = !projectId;
+    $('#saveProjectBtn').textContent = projectId ? 'Save Changes' : 'Create Project';
     
     updateTabCounts();
     renderPhotoGrid();
@@ -194,19 +197,17 @@
 
   // Save project
   async function saveProject() {
-    const challengeText = $('#storyDifficultRequest').value;
-    
     const data = {
       name: $('#projectName').value,
       location: $('#projectLocation').value,
       type: $('#projectType').value,
       status: $('#projectStatus').value,
       summary: $('#projectSummary').value,
-      storyDifficultRequest: challengeText,
+      storyDifficultRequest: '',
       storyConstraints: '',
-      storySolution: $('#storySolution').value,
-      storyProudDetail: $('#storyProudDetail').value,
-      storyNotes: $('#storyNotes').value,
+      storySolution: '',
+      storyProudDetail: '',
+      storyNotes: $('#projectBrief').value,
       okToShare: $('#okToShare').checked
     };
 
@@ -234,6 +235,9 @@
       showToast(isNew ? 'Project created!' : 'Changes saved', 'success');
       $('#editorTitle').textContent = saved.name;
       $('#deleteProjectBtn').hidden = false;
+      $('#editorTabs').hidden = false;
+      $('#saveProjectBtn').textContent = 'Save Changes';
+      if (isNew) switchTab('updates');
 
       // Reload projects list
       await loadProjects();
@@ -261,6 +265,14 @@
     }
   }
 
+  // Lists never load a video itself: raw clips are large, and downloads are limited
+  function thumb(media, className = '') {
+    const src = media.mediaType === 'video' ? media.posterUrl : media.url;
+    return src
+      ? `<img class="${className}" src="${src}" alt="" loading="lazy">`
+      : `<div class="video-blank ${className}"></div>`;
+  }
+
   // Photo handling
   function renderPhotoGrid() {
     const container = $('#photoGrid');
@@ -279,9 +291,8 @@
 
     container.innerHTML = generalPhotos.map(p => `
       <div class="photo-item" data-id="${p.id}">
-        ${p.mediaType === 'video' ? 
-          `<video src="${p.url}" muted></video><div class="video-indicator">▶</div>` : 
-          `<img src="${p.url}" alt="">`}
+        ${thumb(p)}
+        ${p.mediaType === 'video' ? '<div class="video-indicator">▶</div>' : ''}
         <div class="photo-overlay">
           <div class="photo-tags">
             ${p.useOnWebsite ? '<span class="photo-tag">Web</span>' : ''}
@@ -341,11 +352,7 @@
           ${u.notes ? `<div class="update-body"><div class="update-notes">${escapeHtml(u.notes)}</div></div>` : ''}
           ${updateMedia.length > 0 ? `
             <div class="update-media-preview">
-              ${updateMedia.slice(0, 5).map(m => 
-                m.mediaType === 'video' ? 
-                  `<video class="update-media-thumb" src="${m.url}" muted></video>` :
-                  `<img class="update-media-thumb" src="${m.url}" alt="">`
-              ).join('')}
+              ${updateMedia.slice(0, 5).map(m => thumb(m, 'update-media-thumb')).join('')}
               ${updateMedia.length > 5 ? `<span class="update-media-thumb" style="display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink-soft);font-size:12px;">+${updateMedia.length - 5}</span>` : ''}
             </div>
           ` : ''}
@@ -392,9 +399,8 @@
 
     container.innerHTML = currentUpdateMedia.map(m => `
       <div class="media-item" data-id="${m.id}">
-        ${m.mediaType === 'video' ? 
-          `<video src="${m.url}" muted></video><div class="video-indicator">▶</div>` : 
-          `<img src="${m.url}" alt="">`}
+        ${thumb(m)}
+        ${m.mediaType === 'video' ? '<div class="video-indicator">▶</div>' : ''}
         <div class="media-item-actions">
           <button type="button" class="media-action-btn delete" data-id="${m.id}" title="Delete">×</button>
         </div>
@@ -556,16 +562,18 @@
       processedFile = await resizeImage(file, 1920);
     }
 
+    const poster = isVideo ? await videoStill(file) : undefined;
+
     const usePresigned = processedFile.size > 2 * 1024 * 1024;
 
     if (usePresigned) {
-      return await uploadWithPresignedUrl(processedFile, projectId, updateId);
+      return await uploadWithPresignedUrl(processedFile, projectId, updateId, poster);
     } else {
-      return await uploadBase64(processedFile, projectId, updateId);
+      return await uploadBase64(processedFile, projectId, updateId, poster);
     }
   }
 
-  async function uploadWithPresignedUrl(file, projectId, updateId) {
+  async function uploadWithPresignedUrl(file, projectId, updateId, poster) {
     const presignRes = await fetch('/api/photos/upload?step=presign', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -617,7 +625,8 @@
         pathname,
         contentType,
         projectId,
-        updateId: updateId || undefined
+        updateId: updateId || undefined,
+        poster
       })
     });
 
@@ -629,7 +638,7 @@
     return await registerRes.json();
   }
 
-  async function uploadBase64(file, projectId, updateId) {
+  async function uploadBase64(file, projectId, updateId, poster) {
     const base64 = await blobToBase64(file);
 
     const res = await fetch('/api/photos/upload', {
@@ -640,7 +649,8 @@
         filename: file.name,
         contentType: file.type,
         projectId,
-        updateId: updateId || undefined
+        updateId: updateId || undefined,
+        poster
       })
     });
 
@@ -753,6 +763,7 @@
     const isVideo = photo.mediaType === 'video';
     $('#photoModalImg').hidden = isVideo;
     $('#photoModalVideo').hidden = !isVideo;
+    $('#photoModalVideo').poster = photo.posterUrl || '';
     $(isVideo ? '#photoModalVideo' : '#photoModalImg').src = photo.url;
     $('#photoStage').value = photo.stage;
     $('#photoShot').value = photo.shot;
@@ -811,6 +822,16 @@
 
   function renderVideos(videos) {
     const container = $('#videosList');
+    const removed = videos.filter(v => !v.url);
+    videos = videos.filter(v => v.url);
+
+    $('#postedSection').hidden = removed.length === 0;
+    $('#postedList').innerHTML = removed.map(v => `
+      <details class="card mt-4">
+        <summary class="project-name">${escapeHtml(v.title)} <span class="text-muted">· ${shortDate(v.postedAt)}</span></summary>
+        <div class="video-caption">${escapeHtml(v.caption)}</div>
+      </details>
+    `).join('');
 
     if (videos.length === 0) {
       container.innerHTML = `
@@ -825,7 +846,7 @@
 
     container.innerHTML = videos.map(v => `
       <div class="card video-card" data-id="${v.id}">
-        <video src="${v.url}#t=0.1" controls playsinline preload="metadata"></video>
+        <video src="${v.url}" controls playsinline preload="none"></video>
         <div class="video-body">
           <div class="project-name">${escapeHtml(v.title)}</div>
           <div class="video-caption">${escapeHtml(v.caption)}</div>
@@ -834,6 +855,7 @@
             <button type="button" class="btn btn-secondary btn-sm copy-caption">Copy caption</button>
           </div>
           <label class="video-posted"><input type="checkbox" ${v.posted ? 'checked' : ''}> Posted</label>
+          <p class="form-hint removal-note">${removalNote(v)}</p>
         </div>
       </div>
     `).join('');
@@ -845,6 +867,16 @@
       card.querySelector('.copy-caption').addEventListener('click', () => copyCaption(video.caption));
       card.querySelector('.video-posted input').addEventListener('change', (e) => setPosted(video, e.target));
     });
+  }
+
+  function shortDate(iso) {
+    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  }
+
+  function removalNote(video) {
+    return video.removeFileAt
+      ? `Video file will be removed on ${shortDate(video.removeFileAt)}. Save it first if you want to keep it.`
+      : '';
   }
 
   // On phones the share sheet is the only way to get a video into Photos or straight to Instagram
@@ -900,6 +932,8 @@
         body: JSON.stringify({ posted: checkbox.checked })
       });
       if (!res.ok) throw new Error('Failed to update video');
+      const { removeFileAt } = await res.json();
+      checkbox.closest('.video-card').querySelector('.removal-note').textContent = removalNote({ removeFileAt });
     } catch (e) {
       console.error('Error updating video:', e);
       checkbox.checked = !checkbox.checked;
@@ -908,6 +942,14 @@
   }
 
   // Voice dictation
+  const dictationErrors = {
+    'not-allowed': 'Microphone is blocked. Allow it for this site in your browser settings.',
+    'service-not-allowed': 'Voice input is turned off. On iPhone, turn on Dictation in Settings > General > Keyboard.',
+    'audio-capture': 'No microphone found.',
+    'no-speech': 'No speech heard. Please try again.',
+    'network': 'Voice input could not connect. Try Chrome or Safari, or check your internet.'
+  };
+
   function initDictation() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
@@ -915,63 +957,70 @@
       return;
     }
 
-    recognition = new SpeechRecognition();
-    recognition.continuous = true;
-    recognition.interimResults = false;
-    recognition.lang = 'en-US';
-
-    recognition.onresult = (event) => {
-      const lastResult = event.results[event.results.length - 1];
-      if (lastResult.isFinal && activeRecordingBtn) {
-        const fieldId = activeRecordingBtn.dataset.field;
-        const textarea = $(`#${fieldId}`);
-        const transcript = lastResult[0].transcript;
-        textarea.value = textarea.value + (textarea.value ? ' ' : '') + transcript;
-      }
-    };
-
-    recognition.onerror = (event) => {
-      console.error('Speech recognition error:', event.error);
-      stopRecording();
-    };
-
-    recognition.onend = () => {
-      stopRecording();
-    };
-
     $$('.mic-btn').forEach(btn => {
       btn.addEventListener('click', () => toggleRecording(btn));
     });
   }
 
   function toggleRecording(btn) {
-    if (activeRecordingBtn === btn) {
-      stopRecording();
-    } else {
-      if (activeRecordingBtn) stopRecording();
-      startRecording(btn);
-    }
+    const wasRecording = activeRecordingBtn === btn;
+    stopRecording();
+    if (!wasRecording) startRecording(btn);
   }
 
   function startRecording(btn) {
-    if (!recognition) return;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const textarea = $(`#${btn.dataset.field}`);
+    const before = textarea.value;
+
+    // One recognizer per recording: the last words arrive after stop(), and must still reach this field
+    const session = new SpeechRecognition();
+    session.continuous = true;
+    session.interimResults = true;
+    session.lang = 'en-US';
+
+    session.onresult = (event) => {
+      const spoken = Array.from(event.results, r => r[0].transcript.trim()).filter(Boolean).join(' ');
+      textarea.value = before + (before && spoken ? ' ' : '') + spoken;
+    };
+
+    session.onerror = (event) => {
+      console.error('Speech recognition error:', event.error);
+      if (event.error !== 'aborted') {
+        showToast(dictationErrors[event.error] || 'Voice input failed. Please try again.', 'error');
+      }
+    };
+
+    session.onend = () => {
+      if (recognition === session) clearRecording();
+    };
+
+    recognition = session;
     activeRecordingBtn = btn;
     btn.classList.add('recording');
-    recognition.start();
+    session.start();
+  }
+
+  function clearRecording() {
+    if (activeRecordingBtn) activeRecordingBtn.classList.remove('recording');
+    activeRecordingBtn = null;
+    recognition = null;
   }
 
   function stopRecording() {
-    if (recognition) {
-      try { recognition.stop(); } catch (e) {}
-    }
-    if (activeRecordingBtn) {
-      activeRecordingBtn.classList.remove('recording');
-      activeRecordingBtn = null;
-    }
+    if (recognition) recognition.stop();
+    clearRecording();
+  }
+
+  // Leaving a form drops late words, so they can't land in the next thing opened
+  function cancelRecording() {
+    if (recognition) recognition.abort();
+    clearRecording();
   }
 
   // View management
   function showView(view) {
+    cancelRecording();
     $('#loadingState').hidden = true;
     $('#projectsView').hidden = view !== 'projects';
     $('#editorView').hidden = view !== 'editor';
@@ -993,10 +1042,15 @@
   }
 
   function hideModal(id) {
+    cancelRecording();
     const modal = $(`#${id}`);
     modal.hidden = true;
-    // Hiding a video doesn't stop its sound
-    modal.querySelectorAll('video').forEach(v => v.pause());
+    // Hiding a video doesn't stop its sound or its download
+    modal.querySelectorAll('video').forEach(v => {
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+    });
   }
 
   // Utility functions
@@ -1032,6 +1086,40 @@
       };
       img.src = URL.createObjectURL(file);
     });
+  }
+
+  // Some phones record formats the browser can't draw, so this gives up quietly
+  async function videoStill(file) {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    const ready = (event) => new Promise((resolve, reject) => {
+      video.addEventListener(event, resolve, { once: true });
+      video.addEventListener('error', reject, { once: true });
+      setTimeout(reject, 5000);
+    });
+
+    try {
+      const loaded = ready('loadeddata');
+      video.src = URL.createObjectURL(file);
+      video.load();
+      await loaded;
+      const seeked = ready('seeked');
+      video.currentTime = Math.min(1, video.duration / 2);
+      await seeked;
+
+      const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth * scale;
+      canvas.height = video.videoHeight * scale;
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.7).split(',')[1];
+    } catch (e) {
+      return undefined;
+    } finally {
+      URL.revokeObjectURL(video.src);
+    }
   }
 
   function blobToBase64(blob) {

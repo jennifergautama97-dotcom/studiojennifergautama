@@ -14,11 +14,11 @@ The admin area at `/admin` allows Jennifer to manage projects, add progress upda
 
 - **Projects:** Name, location, type (HDB/Condo/Landed/Commercial), status, sharing toggle
 - **Summary:** What the project is about
-- **Project Brief:** Overall story fields (collapsible) for social media content
+- **Project Brief:** One free-text field (collapsible) for the project's story, stored in `storyNotes`
 - **Updates:** Timeline of site visit updates, each with date, notes, and media
 - **Media:** Photos and videos (up to 50MB via API, larger via direct upload)
 - **Dictation:** Mic button on text fields for voice input (Web Speech API)
-- **Videos:** Finished reels sent back to Jennifer, with a caption to copy and a save button
+- **Videos:** Finished reels sent back to Jennifer, with a caption to copy and a save button. The file is removed 14 days after it is marked as posted; the title and caption stay
 - **Mobile-first:** Designed for on-site use from phone
 
 ### Setup

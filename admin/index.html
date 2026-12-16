@@ -52,7 +52,7 @@
           </div>
         </div>
 
-        <div class="tabs">
+        <div class="tabs" id="editorTabs">
           <button type="button" class="tab active" data-tab="details">Details</button>
           <button type="button" class="tab" data-tab="updates" id="updatesTab">Updates (0)</button>
           <button type="button" class="tab" data-tab="photos" id="photosTab">General photos (0)</button>
@@ -113,55 +113,11 @@
               <span class="collapse-icon">▼</span>
             </summary>
             <div class="collapsible-content">
-              <p class="text-muted mb-4" style="font-size: 14px;">Overall project story for social media. Use the mic button to dictate.</p>
-
               <div class="form-group">
-                <label class="form-label" for="storyDifficultRequest">Challenge & Constraints</label>
+                <label class="sr-only" for="projectBrief">Project Brief</label>
                 <div class="textarea-with-mic">
-                  <textarea id="storyDifficultRequest" class="form-textarea" placeholder="What did the client ask for? What made it challenging?" rows="3"></textarea>
-                  <button type="button" class="mic-btn" data-field="storyDifficultRequest" title="Start voice input">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-                      <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                      <line x1="12" x2="12" y1="19" y2="22"/>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label class="form-label" for="storySolution">Your Solution</label>
-                <div class="textarea-with-mic">
-                  <textarea id="storySolution" class="form-textarea" placeholder="How did you solve it? What was your approach?" rows="3"></textarea>
-                  <button type="button" class="mic-btn" data-field="storySolution" title="Start voice input">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-                      <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                      <line x1="12" x2="12" y1="19" y2="22"/>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label class="form-label" for="storyProudDetail">Proudest Detail</label>
-                <div class="textarea-with-mic">
-                  <textarea id="storyProudDetail" class="form-textarea" placeholder="What detail are you most proud of?" rows="2"></textarea>
-                  <button type="button" class="mic-btn" data-field="storyProudDetail" title="Start voice input">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-                      <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                      <line x1="12" x2="12" y1="19" y2="22"/>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label class="form-label" for="storyNotes">Additional Notes</label>
-                <div class="textarea-with-mic">
-                  <textarea id="storyNotes" class="form-textarea" placeholder="Anything else worth mentioning?" rows="2"></textarea>
-                  <button type="button" class="mic-btn" data-field="storyNotes" title="Start voice input">
+                  <textarea id="projectBrief" class="form-textarea" placeholder="What did the client want, what was tricky, and what are you proud of?" rows="8"></textarea>
+                  <button type="button" class="mic-btn" data-field="projectBrief" title="Start voice input">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
                       <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
@@ -172,9 +128,6 @@
               </div>
             </div>
           </details>
-          
-          <!-- Hidden fields for backward compatibility -->
-          <input type="hidden" id="storyConstraints">
 
           <div class="card mt-4">
             <h2 class="card-title">Sharing</h2>
@@ -217,6 +170,11 @@
           </div>
         </div>
         <div id="videosList" class="video-grid"></div>
+        <div id="postedSection" hidden>
+          <h2 class="card-title mt-4">Posted earlier</h2>
+          <p class="text-muted mb-3" style="font-size: 14px;">These video files were removed to save space.</p>
+          <div id="postedList"></div>
+        </div>
       </div>
     </main>
   </div>

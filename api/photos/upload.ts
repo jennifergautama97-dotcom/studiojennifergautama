@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
-import { uploadPhoto, createPhoto, getProjectPhotos, isPrivateStore } from '../_lib/blob';
+import { uploadPhoto, uploadPoster, createPhoto, getProjectPhotos, isPrivateStore } from '../_lib/blob';
 import { handlePresign } from '../_lib/presign';
 import { handleRegister } from '../_lib/register';
 import type { MediaType } from '../_lib/types';
@@ -21,7 +21,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!requireAuth(req, res)) return;
 
   try {
-    const { file, filename, contentType, projectId, updateId } = req.body || {};
+    const { file, filename, contentType, projectId, updateId, poster } = req.body || {};
 
     if (!file || !projectId) {
       return res.status(400).json({ error: 'File and projectId are required' });
@@ -48,6 +48,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       updateId: updateId || undefined,
       url: isPrivateStore() ? `/api/photos/file/${pathname}` : url,
       pathname,
+      ...(await uploadPoster(poster, projectId)),
       mediaType,
       useOnWebsite: false,
       useForContent: true,

@@ -1162,3 +1162,7 @@ details[open] .collapse-icon {
 }
 
 .video-posted input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* A video without a still */
+.video-blank { width: 100%; height: 100%; background: var(--ink); }
+.video-blank.update-media-thumb { width: 60px; height: 60px; }

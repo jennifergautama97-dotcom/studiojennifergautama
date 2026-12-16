@@ -83,6 +83,12 @@ function migrateData(data: AdminData): AdminData {
     }
   }
   
+  for (const video of data.videos) {
+    if (video.posted && !video.postedAt) {
+      Object.assign(video, postedDates(video.updatedAt));
+    }
+  }
+  
   if (data.version < 3) {
     addPortfolioImages(data);
   }
@@ -252,6 +258,7 @@ async function deletePhotoFiles(photos: Photo[]): Promise<void> {
     if (!photo.pathname && photo.url.startsWith('/')) continue;
     try {
       await del(photo.pathname || photo.url);
+      if (photo.posterPathname) await del(photo.posterPathname);
     } catch (e) {
       console.error('Error deleting photo blob:', e);
     }
@@ -452,6 +459,21 @@ export async function uploadPhoto(
   return { url, pathname };
 }
 
+// A missing still only costs a preview, so it never fails the upload it belongs to
+export async function uploadPoster(
+  poster: string | undefined,
+  projectId: string
+): Promise<{ posterUrl?: string; posterPathname?: string }> {
+  if (!poster) return {};
+  try {
+    const { url, pathname } = await uploadPhoto(Buffer.from(poster, 'base64'), 'poster.jpg', 'image/jpeg', projectId);
+    return { posterUrl: isPrivateStore() ? `/api/photos/file/${pathname}` : url, posterPathname: pathname };
+  } catch (error) {
+    console.error('Error saving video still:', error);
+    return {};
+  }
+}
+
 export async function getPhotoStream(
   pathname: string,
   range?: string
@@ -567,8 +589,38 @@ export async function movePhotoToUpdate(photoId: string, updateId: string | null
   return updatePhoto(photoId, { updateId });
 }
 
+const KEEP_POSTED_DAYS = 14;
+
+function postedDates(postedAt: string): { postedAt: string; removeFileAt: string } {
+  const removeFileAt = new Date(new Date(postedAt).getTime() + KEEP_POSTED_DAYS * 24 * 60 * 60 * 1000);
+  return { postedAt, removeFileAt: removeFileAt.toISOString() };
+}
+
+function isFileExpired(video: Video): boolean {
+  return video.posted && !!video.url && !!video.removeFileAt && new Date(video.removeFileAt) <= new Date();
+}
+
+// Runs whenever videos are listed, so it needs no scheduled job
+async function removeExpiredFiles(): Promise<void> {
+  const expired = await changeAdminData(data => {
+    // Checked again on the latest data, in case "Posted" was just unticked
+    const videos = data.videos.filter(isFileExpired);
+    for (const video of videos) video.url = '';
+    return videos.length ? videos : null;
+  });
+  if (expired) await del(expired.map(v => v.pathname));
+}
+
 export async function getVideos(): Promise<Video[]> {
-  const data = await getAdminData();
+  let data = await getAdminData();
+  if (data.videos.some(isFileExpired)) {
+    try {
+      await removeExpiredFiles();
+      data = await getAdminData();
+    } catch (error) {
+      console.error('Error removing posted videos:', error);
+    }
+  }
   return data.videos.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -589,10 +641,18 @@ export async function updateVideo(id: string, updates: { posted?: boolean }): Pr
     const index = data.videos.findIndex(v => v.id === id);
     if (index === -1) return null;
     
+    const now = new Date().toISOString();
+    const video = data.videos[index];
+    if (updates.posted && !video.posted) {
+      Object.assign(video, postedDates(now));
+    } else if (updates.posted === false) {
+      delete video.postedAt;
+      delete video.removeFileAt;
+    }
     data.videos[index] = {
-      ...data.videos[index],
+      ...video,
       ...withoutUndefined(updates),
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     };
     return data.videos[index];
   });

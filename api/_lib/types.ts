@@ -11,6 +11,9 @@ export interface Photo {
   updateId?: string;
   url: string;
   pathname?: string;
+  // Small still of a video, so lists don't have to load the video itself
+  posterUrl?: string;
+  posterPathname?: string;
   mediaType: MediaType;
   useOnWebsite: boolean;
   useForContent: boolean;
@@ -55,7 +58,8 @@ export interface ProjectListItem extends Project {
   videoCount: number;
 }
 
-// A finished reel made outside the admin and sent to Jennifer
+// A finished reel made outside the admin and sent to Jennifer. The file is removed some time after
+// posting, which leaves url empty. The rest stays, as a record of which updates have been used.
 export interface Video {
   id: string;
   title: string;
@@ -65,6 +69,8 @@ export interface Video {
   projectIds: string[];
   updateIds: string[];
   posted: boolean;
+  postedAt?: string;
+  removeFileAt?: string;
   createdAt: string;
   updatedAt: string;
 }
