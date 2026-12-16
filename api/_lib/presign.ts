@@ -8,13 +8,13 @@ const ALLOWED_TYPES = [
   'video/mp4', 'video/webm', 'video/quicktime', 'video/mov'
 ];
 
-export async function createUploadUrl(pathname: string): Promise<string> {
+export async function createUploadUrl(pathname: string, minutes = 5): Promise<string> {
   const { issueSignedToken, presignUrl } = await import('@vercel/blob');
 
   const signedToken = await issueSignedToken({
     pathname,
     operations: ['put'],
-    validUntil: Date.now() + 5 * 60 * 1000,
+    validUntil: Date.now() + minutes * 60 * 1000,
   });
 
   const { presignedUrl } = await presignUrl(signedToken, {

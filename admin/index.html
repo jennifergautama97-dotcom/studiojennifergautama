@@ -16,8 +16,8 @@
       <div class="admin-header-inner">
         <a href="/admin/" class="admin-logo">Jennifer. G <span>Admin</span></a>
         <nav class="admin-nav">
-          <a href="/admin/" id="navProjects" class="active">Projects</a>
-          <a href="#videos" id="navVideos">Videos</a>
+          <a href="#" id="navProjects" class="active">Projects</a>
+          <a href="#posts" id="navVideos">Posts</a>
           <button id="logoutBtn" class="btn btn-ghost btn-sm">Log out</button>
         </nav>
       </div>
@@ -161,26 +161,47 @@
         </div>
       </div>
 
-      <!-- Finished videos view -->
+      <!-- Posts view -->
       <div id="videosView" hidden>
         <div class="page-header">
           <div>
-            <h1 class="page-title">Videos</h1>
-            <p class="page-subtitle">Finished and ready to post</p>
+            <h1 class="page-title">Posts</h1>
+            <p class="page-subtitle">Each video becomes a post, with you in it</p>
           </div>
         </div>
-        <div id="videosList" class="video-grid"></div>
-        <div id="postedSection" hidden>
-          <h2 class="card-title mt-4">Posted earlier</h2>
-          <p class="text-muted mb-3" style="font-size: 14px;">These video files were removed to save space.</p>
-          <div id="postedList"></div>
-        </div>
+        <div id="postsList"></div>
+      </div>
+
+      <!-- One post -->
+      <div id="postView" hidden>
+        <a href="#posts" class="back-link">← All posts</a>
+        <h1 class="page-title" id="postTitle"></h1>
+        <ol class="steps" id="postSteps"></ol>
+        <div id="postBody"></div>
+        <input type="file" id="talkInput" accept="video/*" class="sr-only" aria-label="Upload your talking video">
       </div>
     </main>
   </div>
 
   <!-- Toast container -->
   <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Talking head recorder -->
+  <div id="recorder" class="recorder" hidden>
+    <video id="recorderPreview" autoplay muted playsinline></video>
+    <video id="recorderReview" playsinline controls hidden></video>
+    <button type="button" id="recorderClose" class="recorder-close" aria-label="Close">&times;</button>
+    <div id="recorderScript" class="recorder-script"></div>
+    <div id="recorderCount" class="recorder-count" hidden></div>
+    <div class="recorder-bar">
+      <p id="recorderHint" class="recorder-hint"></p>
+      <button type="button" id="recorderToggle" class="recorder-toggle" aria-label="Start recording"></button>
+      <div id="recorderDone" class="recorder-done" hidden>
+        <button type="button" id="recorderRetake" class="btn btn-secondary">Record again</button>
+        <button type="button" id="recorderUse" class="btn btn-primary">Use this</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Delete confirmation modal -->
   <div id="deleteModal" class="modal-overlay" hidden>

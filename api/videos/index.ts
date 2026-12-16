@@ -1,11 +1,20 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { head } from '@vercel/blob';
 import { isAuthenticated, verifyContentApiToken, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
-import { getVideos, createVideo, updateVideo, deleteVideo, getAccessMode } from '../_lib/blob';
+import { getVideos, createVideo, updateVideo, setVideoFile, deleteVideo, uploadPoster, getAccessMode } from '../_lib/blob';
 import { createUploadUrl } from '../_lib/presign';
 
-// Videos are made outside the admin and sent in with the content token. Jennifer sees them with her
-// admin login. One file with ?id= and ?step=, because this is the last function Vercel Hobby allows.
+const MAX_TALK_SIZE = 500 * 1024 * 1024;
+const TALK_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+
+async function uploadedFile(pathname: string): Promise<{ url: string; pathname: string }> {
+  const { url } = await head(pathname);
+  return { url: (await getAccessMode()) === 'private' ? `/api/photos/file/${pathname}` : url, pathname };
+}
+
+// Story and final videos are made outside the admin and sent in with the content token. Jennifer sees
+// them with her admin login, and adds her talking head. One file with ?id= and ?step=, because this is
+// the last function Vercel Hobby allows.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!requireEnvVar(res, 'ADMIN_PASSWORD', checkAdminPasswordConfigured())) return;
   if (!requireBlobConfigured(res)) return;
@@ -21,6 +30,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'POST') {
+      if (req.query.step === 'presign-talk') {
+        const { contentType, size } = req.body || {};
+        const extension = TALK_TYPES[String(contentType).split(';')[0]];
+        if (!extension) {
+          return res.status(400).json({ error: 'Please choose a video' });
+        }
+        if (size > MAX_TALK_SIZE) {
+          return res.status(400).json({ error: 'That video is over 500MB. Record in 1080p instead of 4K and try again.' });
+        }
+        const pathname = `admin/videos/talk-${Date.now()}.${extension}`;
+        // Phone uploads can be slow
+        return res.status(200).json({ uploadUrl: await createUploadUrl(pathname, 60), pathname });
+      }
+
       if (!hasToken) {
         return res.status(403).json({ error: 'Content token required' });
       }
@@ -30,19 +53,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ uploadUrl: await createUploadUrl(pathname), pathname });
       }
 
-      const { pathname, title, caption, projectIds, updateIds } = req.body || {};
+      const { pathname, title, caption, projectIds, updateIds, script, poster } = req.body || {};
       if (!pathname?.startsWith('admin/videos/') || !title) {
         return res.status(400).json({ error: 'pathname and title are required' });
       }
 
-      const { url } = await head(pathname);
       const video = await createVideo({
+        ...(await uploadedFile(pathname)),
+        ...(await uploadPoster(poster, 'posts')),
         title,
         caption: caption || '',
-        url: (await getAccessMode()) === 'private' ? `/api/photos/file/${pathname}` : url,
-        pathname,
         projectIds: projectIds || [],
         updateIds: updateIds || [],
+        script,
         posted: false,
       });
       return res.status(200).json(video);
@@ -54,7 +77,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'PUT') {
-      const video = await updateVideo(id, { posted: req.body?.posted });
+      const { posted, talkPathname, finalPathname, pathname, title, caption, projectIds, updateIds, script, poster } = req.body || {};
+      let video;
+
+      if (talkPathname !== undefined) {
+        if (talkPathname !== null && !String(talkPathname).startsWith('admin/videos/talk-')) {
+          return res.status(400).json({ error: 'Invalid talking head' });
+        }
+        video = await setVideoFile(id, 'talk', talkPathname && await uploadedFile(talkPathname));
+      } else if (posted !== undefined) {
+        video = await updateVideo(id, { posted });
+      } else {
+        if (!hasToken) {
+          return res.status(403).json({ error: 'Content token required' });
+        }
+        const sent = finalPathname || pathname;
+        if (sent && !String(sent).startsWith('admin/videos/')) {
+          return res.status(400).json({ error: 'Invalid pathname' });
+        }
+        video = await setVideoFile(id, finalPathname ? 'final' : 'story', sent ? await uploadedFile(sent) : null, {
+          title, caption, projectIds, updateIds, script, ...(await uploadPoster(poster, 'posts')),
+        });
+      }
+
       if (!video) {
         return res.status(404).json({ error: 'Video not found' });
       }

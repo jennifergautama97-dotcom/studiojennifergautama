@@ -58,8 +58,15 @@ export interface ProjectListItem extends Project {
   videoCount: number;
 }
 
-// A finished reel made outside the admin and sent to Jennifer. The file is removed some time after
-// posting, which leaves url empty. The rest stays, as a record of which updates have been used.
+export interface VideoFile {
+  url: string;
+  pathname: string;
+  addedAt: string;
+}
+
+// One post. It starts as a story video made outside the admin. Jennifer adds herself talking, and the
+// two come back edited together as the final video. The files are removed some time after posting,
+// which leaves url empty. The rest stays, as a record of which updates have been used.
 export interface Video {
   id: string;
   title: string;
@@ -68,6 +75,12 @@ export interface Video {
   pathname: string;
   projectIds: string[];
   updateIds: string[];
+  // What Jennifer says, with the second each line starts at in the story video
+  script?: { at: number; say: string }[];
+  posterUrl?: string;
+  posterPathname?: string;
+  talk?: VideoFile;
+  final?: VideoFile;
   posted: boolean;
   postedAt?: string;
   removeFileAt?: string;

@@ -110,13 +110,14 @@
 
     // Add click handlers
     $$('.project-card').forEach(card => {
-      card.addEventListener('click', () => openProjectEditor(card.dataset.id));
+      card.addEventListener('click', () => { location.hash = `project-${card.dataset.id}`; });
     });
 
     $$('.quick-update').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
+      btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (await openProjectEditor(btn.dataset.id)) openUpdateModal(null);
+        addUpdateNext = true;
+        location.hash = `project-${btn.dataset.id}`;
       });
     });
   }
@@ -192,6 +193,7 @@
     renderUpdatesList();
     showView('editor');
     switchTab(projectId ? 'updates' : 'details');
+    savedForm = projectForm();
     return true;
   }
 
@@ -237,7 +239,12 @@
       $('#deleteProjectBtn').hidden = false;
       $('#editorTabs').hidden = false;
       $('#saveProjectBtn').textContent = 'Save Changes';
-      if (isNew) switchTab('updates');
+      savedForm = projectForm();
+      if (isNew) {
+        openHash = `project-${saved.id}`;
+        history.replaceState(null, '', `#${openHash}`);
+        switchTab('updates');
+      }
 
       // Reload projects list
       await loadProjects();
@@ -257,8 +264,8 @@
       
       showToast('Project deleted', 'success');
       hideModal('deleteModal');
-      showView('projects');
-      await loadProjects();
+      savedForm = null;
+      location.hash = '';
     } catch (e) {
       console.error('Error deleting project:', e);
       showToast('Failed to delete project', 'error');
@@ -420,6 +427,7 @@
   }
 
   async function deleteUpdateMedia(mediaId) {
+    if (!confirm('Delete this for good?')) return;
     try {
       const res = await fetch(`/api/photos/${mediaId}`, { method: 'DELETE' });
       if (res.ok) {
@@ -593,7 +601,30 @@
 
     const { uploadUrl, pathname, contentType } = await presignRes.json();
 
-    await new Promise((resolve, reject) => {
+    await putFile(uploadUrl, file);
+
+    const registerRes = await fetch('/api/photos/upload?step=register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pathname,
+        contentType,
+        projectId,
+        updateId: updateId || undefined,
+        poster
+      })
+    });
+
+    if (!registerRes.ok) {
+      const err = await registerRes.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to register media');
+    }
+
+    return await registerRes.json();
+  }
+
+  function putFile(uploadUrl, file) {
+    return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       
       xhr.upload.addEventListener('progress', (e) => {
@@ -617,25 +648,6 @@
       xhr.setRequestHeader('Content-Type', file.type);
       xhr.send(file);
     });
-
-    const registerRes = await fetch('/api/photos/upload?step=register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pathname,
-        contentType,
-        projectId,
-        updateId: updateId || undefined,
-        poster
-      })
-    });
-
-    if (!registerRes.ok) {
-      const err = await registerRes.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to register media');
-    }
-
-    return await registerRes.json();
   }
 
   async function uploadBase64(file, projectId, updateId, poster) {
@@ -741,6 +753,7 @@
   }
 
   async function deletePhoto(photoId) {
+    if (!confirm('Delete this for good?')) return;
     try {
       const res = await fetch(`/api/photos/${photoId}`, { method: 'DELETE' });
       if (res.ok) {
@@ -807,66 +820,323 @@
     }
   }
 
-  // Finished videos
-  async function openVideos() {
+  // Posts
+  let currentPost = null;
+
+  const stages = {
+    record: { label: 'Record yourself', step: 2 },
+    editing: { label: 'Being edited', step: 3 },
+    ready: { label: 'Ready to post', step: 4 },
+    posted: { label: 'Posted', step: 5 }
+  };
+
+  function postStage(v) {
+    if (v.posted) return 'posted';
+    // A new recording after the final video means it has to be edited again
+    if (v.final && (!v.talk || v.final.addedAt > v.talk.addedAt)) return 'ready';
+    return v.talk ? 'editing' : 'record';
+  }
+
+  async function fetchPosts() {
+    const res = await fetch('/api/videos');
+    if (!res.ok) throw new Error('Failed to load posts');
+    return res.json();
+  }
+
+  async function openPosts() {
     showView('videos');
     try {
-      const res = await fetch('/api/videos');
-      if (!res.ok) throw new Error('Failed to load videos');
-      renderVideos(await res.json());
+      renderPosts(await fetchPosts());
     } catch (e) {
-      console.error('Error loading videos:', e);
-      showToast('Failed to load videos', 'error');
+      console.error('Error loading posts:', e);
+      showToast('Failed to load posts', 'error');
     }
   }
 
-  function renderVideos(videos) {
-    const container = $('#videosList');
-    const removed = videos.filter(v => !v.url);
-    videos = videos.filter(v => v.url);
+  function renderPosts(posts) {
+    const groups = [
+      ['Your turn', posts.filter(v => ['ready', 'record'].includes(postStage(v))).sort((a, b) => (postStage(b) === 'ready') - (postStage(a) === 'ready'))],
+      ['We are editing these', posts.filter(v => postStage(v) === 'editing')],
+      ['Posted', posts.filter(v => postStage(v) === 'posted')]
+    ].filter(([, list]) => list.length);
 
-    $('#postedSection').hidden = removed.length === 0;
-    $('#postedList').innerHTML = removed.map(v => `
-      <details class="card mt-4">
-        <summary class="project-name">${escapeHtml(v.title)} <span class="text-muted">· ${shortDate(v.postedAt)}</span></summary>
-        <div class="video-caption">${escapeHtml(v.caption)}</div>
-      </details>
+    $('#postsList').innerHTML = groups.map(([title, list]) => `
+      <h2 class="group-title">${title} <span>${list.length}</span></h2>
+      ${list.map(v => `
+        <a class="post-row" href="#post-${v.id}">
+          ${v.posterUrl ? `<img class="post-thumb" src="${v.posterUrl}" alt="" loading="lazy">` : '<div class="post-thumb"></div>'}
+          <div class="post-row-text">
+            <div class="project-name">${escapeHtml(v.title)}</div>
+            <span class="badge stage-${postStage(v)}">${stages[postStage(v)].label}</span>
+          </div>
+          <span class="post-arrow" aria-hidden="true">›</span>
+        </a>
+      `).join('')}
+    `).join('') || `
+      <div class="empty-state">
+        <div class="empty-icon">🎬</div>
+        <div class="empty-title">No posts yet</div>
+        <p class="empty-text">Add a project update. We turn it into a video, and it appears here for you to add yourself.</p>
+      </div>
+    `;
+  }
+
+  async function openPost(id) {
+    showView('post');
+    $('#postTitle').textContent = '';
+    $('#postSteps').innerHTML = '';
+    $('#postBody').innerHTML = '';
+    try {
+      const post = (await fetchPosts()).find(v => v.id === id);
+      if (!post) {
+        showToast('That post is no longer here', 'error');
+        location.hash = 'posts';
+        return;
+      }
+      renderPost(post);
+    } catch (e) {
+      console.error('Error loading post:', e);
+      showToast('Failed to load post', 'error');
+    }
+  }
+
+  function videoTag(url, poster) {
+    return `<video class="post-video" src="${url}" ${poster ? `poster="${poster}"` : ''} controls playsinline preload="none"></video>`;
+  }
+
+  function renderPost(post) {
+    currentPost = post;
+    const stage = postStage(post);
+    const { step } = stages[stage];
+    $('#postTitle').textContent = post.title;
+    $('#postSteps').innerHTML = ['Watch', 'Record', 'We edit', 'Post'].map((name, i) => `
+      <li class="${i + 1 < step ? 'done' : i + 1 === step ? 'now' : ''}" ${i + 1 === step ? 'aria-current="step"' : ''}>${name}</li>
     `).join('');
 
-    if (videos.length === 0) {
-      container.innerHTML = `
-        <div class="empty-state" style="grid-column: 1 / -1;">
-          <div class="empty-icon">🎬</div>
-          <div class="empty-title">No videos yet</div>
-          <p class="empty-text">Finished videos made from your updates will appear here.</p>
+    const script = post.script?.length ? `
+      <div class="card mt-4">
+        <h2 class="card-title">What to say</h2>
+        <div class="script">${post.script.map(l => `<p>${escapeHtml(l.say)}</p>`).join('')}</div>
+        <p class="form-hint">Your own words are fine. We follow what you say.</p>
+      </div>` : '';
+    const recordButtons = (first, primary) => `
+      <button type="button" class="btn ${primary ? 'btn-primary' : 'btn-secondary'} btn-block" data-do="record">${first}</button>
+      <button type="button" class="btn btn-secondary btn-block" data-do="upload">Upload a video from your phone</button>`;
+    const saveAndPost = (label) => `
+      <button type="button" class="btn btn-primary btn-block" data-do="save">${label}</button>
+      <button type="button" class="btn btn-secondary btn-block" data-do="caption">Copy caption</button>
+      <div class="video-caption">${escapeHtml(post.caption)}</div>
+      <label class="video-posted"><input type="checkbox" ${post.posted ? 'checked' : ''}> I have posted this</label>
+      <p class="form-hint">${removalNote(post)}</p>`;
+    const storyVideo = `
+      <details class="card mt-4">
+        <summary class="card-title">The first video, without you</summary>
+        ${videoTag(post.url, post.posterUrl)}
+      </details>`;
+
+    let body;
+    if (!post.url) {
+      body = `
+        <div class="card">
+          <p>Posted on ${shortDate(post.postedAt)}. The video files were removed to save space.</p>
+          <div class="video-caption mt-4">${escapeHtml(post.caption)}</div>
+        </div>${script}`;
+    } else if (stage === 'ready' || stage === 'posted') {
+      body = `
+        <div class="card">
+          ${videoTag(post.final?.url || post.url, post.posterUrl)}
+          ${saveAndPost('Save video')}
         </div>
-      `;
+        ${post.final ? storyVideo : ''}
+        ${post.talk && stage === 'ready' ? `
+          <details class="card mt-4">
+            <summary class="card-title">Record yourself again</summary>
+            <p class="form-hint mb-4">We will edit it again with the new recording.</p>
+            ${recordButtons('Record now', false)}
+          </details>` : ''}`;
+    } else if (stage === 'editing') {
+      body = `
+        <div class="card">
+          <h2 class="card-title">We have your recording</h2>
+          <p class="mb-4">We are putting you into the video and adding subtitles. It will show up here when it is ready.</p>
+          ${videoTag(post.talk.url)}
+          <details>
+            <summary class="form-hint">Not happy with it?</summary>
+            <div class="mt-4">${recordButtons('Record again', false)}</div>
+          </details>
+        </div>${script}${storyVideo}`;
+    } else {
+      body = `
+        <div class="card">
+          <h2 class="card-title">1. Watch the video</h2>
+          ${videoTag(post.url, post.posterUrl)}
+        </div>
+        ${script}
+        <div class="card mt-4">
+          <h2 class="card-title">2. Record yourself saying it</h2>
+          <ul class="tips">
+            <li>Hold the phone upright, at eye level</li>
+            <li>Face a window, somewhere quiet</li>
+            <li>Head and shoulders in the picture</li>
+            <li>Made a mistake? Pause, say that line again and carry on. We cut the rest out.</li>
+          </ul>
+          ${recordButtons('Record now', true)}
+        </div>
+        <details class="card mt-4">
+          <summary class="card-title">Post it without you</summary>
+          ${saveAndPost('Save this video')}
+        </details>`;
+    }
+    $('#postBody').innerHTML = body;
+
+    const on = (name, run) => $$(`#postBody [data-do="${name}"]`).forEach(btn => btn.addEventListener('click', () => run(btn)));
+    on('record', openRecorder);
+    on('upload', () => $('#talkInput').click());
+    on('caption', () => copyCaption(post.caption));
+    on('save', btn => saveVideo(post, btn));
+    $('#postBody .video-posted input')?.addEventListener('change', e => setPosted(post, e.target));
+  }
+
+  async function uploadTalk(file) {
+    const id = currentPost.id;
+    const contentType = file.type.split(';')[0] || (/\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4');
+    showUploadProgress(0, 'Sending your recording');
+    try {
+      const res = await fetch('/api/videos?step=presign-talk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contentType, size: file.size })
+      });
+      const presigned = await res.json();
+      if (!res.ok) {
+        showToast(presigned.error || 'Failed to upload', 'error');
+        return false;
+      }
+      await putFile(presigned.uploadUrl, new File([file], 'Sending your recording', { type: contentType }));
+
+      const saved = await fetch(`/api/videos?id=${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ talkPathname: presigned.pathname })
+      });
+      if (!saved.ok) throw new Error('Failed to save recording');
+      renderPost(await saved.json());
+      window.scrollTo(0, 0);
+      showToast('Got it! We will edit you in.', 'success');
+      return true;
+    } catch (e) {
+      console.error('Error uploading recording:', e);
+      showToast('The upload did not finish. Please try again.', 'error');
+      return false;
+    } finally {
+      hideUploadProgress();
+    }
+  }
+
+  // Talking head recorder
+  let camera = null;
+  let mediaRecorder = null;
+  let recording = null;
+  let lineTimer = null;
+
+  async function openRecorder() {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      showToast('This browser cannot record. Use your camera app, then tap Upload.', 'error');
       return;
     }
+    try {
+      camera = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+        audio: true
+      });
+    } catch (e) {
+      console.error('Camera error:', e);
+      showToast('Camera or microphone is blocked. Allow both for this site, or use Upload.', 'error');
+      return;
+    }
+    $('#recorderPreview').srcObject = camera;
+    $('#recorderScript').innerHTML = (currentPost.script || []).map(l => `<p>${escapeHtml(l.say)}</p>`).join('');
+    $('#recorder').hidden = false;
+    document.body.style.overflow = 'hidden';
+    readyToRecord();
+  }
 
-    container.innerHTML = videos.map(v => `
-      <div class="card video-card" data-id="${v.id}">
-        <video src="${v.url}" controls playsinline preload="none"></video>
-        <div class="video-body">
-          <div class="project-name">${escapeHtml(v.title)}</div>
-          <div class="video-caption">${escapeHtml(v.caption)}</div>
-          <div class="video-actions">
-            <button type="button" class="btn btn-primary btn-sm save-video">Save video</button>
-            <button type="button" class="btn btn-secondary btn-sm copy-caption">Copy caption</button>
-          </div>
-          <label class="video-posted"><input type="checkbox" ${v.posted ? 'checked' : ''}> Posted</label>
-          <p class="form-hint removal-note">${removalNote(v)}</p>
-        </div>
-      </div>
-    `).join('');
+  function readyToRecord() {
+    recording = null;
+    $('#recorderReview').hidden = true;
+    $('#recorderReview').removeAttribute('src');
+    $('#recorderPreview').hidden = false;
+    $('#recorderScript').hidden = false;
+    $('#recorderDone').hidden = true;
+    $('#recorderToggle').hidden = false;
+    $('#recorderToggle').classList.remove('on');
+    $('#recorderToggle').setAttribute('aria-label', 'Start recording');
+    $('#recorderHint').textContent = 'Tap the red button when you are ready';
+    showLine(0);
+  }
 
-    $$('.video-card').forEach(card => {
-      const video = videos.find(v => v.id === card.dataset.id);
-      const saveBtn = card.querySelector('.save-video');
-      saveBtn.addEventListener('click', () => saveVideo(video, saveBtn));
-      card.querySelector('.copy-caption').addEventListener('click', () => copyCaption(video.caption));
-      card.querySelector('.video-posted input').addEventListener('change', (e) => setPosted(video, e.target));
+  // Keeps the line to read near the camera, moving on at a relaxed talking speed
+  function showLine(index, moving = false) {
+    clearTimeout(lineTimer);
+    const lines = $$('#recorderScript p');
+    if (!lines[index]) return;
+    lines.forEach((p, i) => {
+      p.classList.toggle('now', i === index);
+      p.classList.toggle('said', i < index);
     });
+    $('#recorderScript').scrollTo({ top: lines[index].offsetTop - 8, behavior: 'smooth' });
+    if (moving) lineTimer = setTimeout(() => showLine(index + 1, true), 900 + lines[index].textContent.split(' ').length * 400);
+  }
+
+  async function startTake() {
+    $('#recorderToggle').hidden = true;
+    $('#recorderHint').textContent = '';
+    for (const n of [3, 2, 1]) {
+      $('#recorderCount').textContent = n;
+      $('#recorderCount').hidden = false;
+      await new Promise(resolve => setTimeout(resolve, 700));
+      if (!camera) return;
+    }
+    $('#recorderCount').hidden = true;
+
+    const mimeType = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    const chunks = [];
+    mediaRecorder = new MediaRecorder(camera, { mimeType, videoBitsPerSecond: 8000000 });
+    mediaRecorder.ondataavailable = e => chunks.push(e.data);
+    mediaRecorder.onstop = () => {
+      if (camera) reviewTake(new Blob(chunks, { type: mimeType.split(';')[0] }));
+    };
+    mediaRecorder.start(1000);
+    $('#recorderToggle').hidden = false;
+    $('#recorderToggle').classList.add('on');
+    $('#recorderToggle').setAttribute('aria-label', 'Stop recording');
+    $('#recorderHint').textContent = $$('#recorderScript p').length ? 'Tap the words to skip ahead' : 'Recording';
+    showLine(0, true);
+  }
+
+  function reviewTake(blob) {
+    clearTimeout(lineTimer);
+    recording = blob;
+    $('#recorderPreview').hidden = true;
+    $('#recorderScript').hidden = true;
+    $('#recorderReview').src = URL.createObjectURL(blob);
+    $('#recorderReview').hidden = false;
+    $('#recorderToggle').hidden = true;
+    $('#recorderDone').hidden = false;
+    $('#recorderHint').textContent = '';
+  }
+
+  function closeRecorder() {
+    clearTimeout(lineTimer);
+    const stream = camera;
+    camera = null;
+    if (mediaRecorder?.state === 'recording') mediaRecorder.stop();
+    stream?.getTracks().forEach(track => track.stop());
+    $('#recorderPreview').srcObject = null;
+    $('#recorderReview').pause();
+    $('#recorderCount').hidden = true;
+    $('#recorder').hidden = true;
+    document.body.style.overflow = '';
   }
 
   function shortDate(iso) {
@@ -875,17 +1145,18 @@
 
   function removalNote(video) {
     return video.removeFileAt
-      ? `Video file will be removed on ${shortDate(video.removeFileAt)}. Save it first if you want to keep it.`
+      ? `The video files will be removed on ${shortDate(video.removeFileAt)}. Save the video first if you want to keep it.`
       : '';
   }
 
   // On phones the share sheet is the only way to get a video into Photos or straight to Instagram
   async function saveVideo(video, btn) {
+    const label = btn.textContent;
     try {
       if (!video.file) {
         btn.disabled = true;
         btn.textContent = 'Getting video...';
-        const res = await fetch(video.url);
+        const res = await fetch(video.final?.url || video.url);
         if (!res.ok) throw new Error('Failed to download video');
         const name = video.title.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase();
         video.file = new File([await res.blob()], `${name}.mp4`, { type: 'video/mp4' });
@@ -904,14 +1175,14 @@
     } catch (e) {
       if (e.name === 'NotAllowedError') {
         // A share has to follow a tap closely, and a slow download uses that time up
-        showToast('Video is ready. Tap "Save video" again.');
+        showToast(`Video is ready. Tap "${label}" again.`);
       } else if (e.name !== 'AbortError') {
         console.error('Error saving video:', e);
         showToast('Failed to save video', 'error');
       }
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Save video';
+      btn.textContent = label;
     }
   }
 
@@ -932,8 +1203,7 @@
         body: JSON.stringify({ posted: checkbox.checked })
       });
       if (!res.ok) throw new Error('Failed to update video');
-      const { removeFileAt } = await res.json();
-      checkbox.closest('.video-card').querySelector('.removal-note').textContent = removalNote({ removeFileAt });
+      renderPost(await res.json());
     } catch (e) {
       console.error('Error updating video:', e);
       checkbox.checked = !checkbox.checked;
@@ -1025,9 +1295,49 @@
     $('#projectsView').hidden = view !== 'projects';
     $('#editorView').hidden = view !== 'editor';
     $('#videosView').hidden = view !== 'videos';
-    $('#navProjects').classList.toggle('active', view !== 'videos');
-    $('#navVideos').classList.toggle('active', view === 'videos');
+    $('#postView').hidden = view !== 'post';
+    const inPosts = view === 'videos' || view === 'post';
+    $('#navProjects').classList.toggle('active', !inPosts);
+    $('#navVideos').classList.toggle('active', inPosts);
     window.scrollTo(0, 0);
+  }
+
+  // The address says what is open, so the phone's Back button and shared links work
+  let openHash = '';
+  let savedForm = null;
+  let addUpdateNext = false;
+
+  function projectForm() {
+    return JSON.stringify([...$$('#detailsPanel input, #detailsPanel select, #detailsPanel textarea')].map(f => f.type === 'checkbox' ? f.checked : f.value));
+  }
+
+  async function route() {
+    const hash = location.hash.slice(1);
+    const unsaved = !$('#editorView').hidden && savedForm !== null && projectForm() !== savedForm;
+    if (hash !== openHash && unsaved && !confirm('Leave without saving your changes?')) {
+      history.pushState(null, '', `#${openHash}`);
+      return;
+    }
+    openHash = hash;
+    savedForm = null;
+    $$('.modal-overlay').forEach(modal => { if (!modal.hidden) hideModal(modal.id); });
+    if (!$('#recorder').hidden) closeRecorder();
+
+    if (hash === 'new') {
+      await openProjectEditor(null);
+    } else if (hash.startsWith('project-')) {
+      const opened = await openProjectEditor(hash.slice(8));
+      if (!opened) location.hash = '';
+      else if (addUpdateNext) openUpdateModal(null);
+      addUpdateNext = false;
+    } else if (hash.startsWith('post-')) {
+      await openPost(hash.slice(5));
+    } else if (hash === 'posts' || hash === 'videos') {
+      await openPosts();
+    } else {
+      showView('projects');
+      await loadProjects();
+    }
   }
 
   function switchTab(tab) {
@@ -1142,24 +1452,34 @@
     });
 
     // New project
-    $('#newProjectBtn').addEventListener('click', () => openProjectEditor(null));
+    $('#newProjectBtn').addEventListener('click', () => { location.hash = 'new'; });
 
-    // Back to projects
-    $('#backToProjects').addEventListener('click', (e) => {
-      e.preventDefault();
-      showView('projects');
-      loadProjects();
+    window.addEventListener('hashchange', route);
+
+    // Posts
+    $('#talkInput').addEventListener('change', () => {
+      const [file] = $('#talkInput').files;
+      if (file) uploadTalk(file);
+      $('#talkInput').value = '';
     });
-
-    $('#navProjects').addEventListener('click', (e) => {
-      e.preventDefault();
-      showView('projects');
-      loadProjects();
+    $('#recorderToggle').addEventListener('click', () => {
+      if (mediaRecorder?.state === 'recording') mediaRecorder.stop();
+      else startTake();
     });
-
-    $('#navVideos').addEventListener('click', (e) => {
-      e.preventDefault();
-      openVideos();
+    $('#recorderScript').addEventListener('click', () => {
+      if (mediaRecorder?.state !== 'recording') return;
+      const lines = [...$$('#recorderScript p')];
+      showLine(lines.findIndex(p => p.classList.contains('now')) + 1, true);
+    });
+    $('#recorderRetake').addEventListener('click', readyToRecord);
+    $('#recorderUse').addEventListener('click', async () => {
+      const take = recording;
+      // Stays open if the upload fails, so the take isn't lost
+      if (await uploadTalk(new File([take], 'talk', { type: take.type }))) closeRecorder();
+    });
+    $('#recorderClose').addEventListener('click', () => {
+      const unsent = recording || mediaRecorder?.state === 'recording';
+      if (!unsent || confirm('Throw away this recording?')) closeRecorder();
     });
 
     // Save project
@@ -1248,7 +1568,8 @@
     // Close modals on overlay click
     $$('.modal-overlay').forEach(overlay => {
       overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) hideModal(overlay.id);
+        // A stray tap outside must not throw away an update being written
+        if (e.target === overlay && overlay.id !== 'updateModal') hideModal(overlay.id);
       });
     });
   }
@@ -1260,13 +1581,7 @@
 
     initEventListeners();
     initDictation();
-    await loadProjects();
-    // The link sent along with a new video ends in #videos
-    if (window.location.hash === '#videos') {
-      await openVideos();
-    } else {
-      showView('projects');
-    }
+    await route();
   }
 
   init();

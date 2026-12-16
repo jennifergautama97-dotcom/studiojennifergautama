@@ -1,5 +1,5 @@
 import { put, del, list, get, head, BlobPreconditionFailedError, type BlobAccessType } from '@vercel/blob';
-import type { AdminData, Project, ProjectListItem, Photo, Update, Video } from './types';
+import type { AdminData, Project, ProjectListItem, Photo, Update, Video, VideoFile } from './types';
 import { PORTFOLIO } from './portfolio';
 
 const DATA_BLOB_PATH = 'admin/data.json';
@@ -600,15 +600,24 @@ function isFileExpired(video: Video): boolean {
   return video.posted && !!video.url && !!video.removeFileAt && new Date(video.removeFileAt) <= new Date();
 }
 
+function videoFiles(video: Video): string[] {
+  return [video.pathname, video.talk?.pathname, video.final?.pathname].filter((p): p is string => !!p);
+}
+
 // Runs whenever videos are listed, so it needs no scheduled job
 async function removeExpiredFiles(): Promise<void> {
   const expired = await changeAdminData(data => {
     // Checked again on the latest data, in case "Posted" was just unticked
     const videos = data.videos.filter(isFileExpired);
-    for (const video of videos) video.url = '';
-    return videos.length ? videos : null;
+    const pathnames = videos.flatMap(videoFiles);
+    for (const video of videos) {
+      video.url = '';
+      delete video.talk;
+      delete video.final;
+    }
+    return videos.length ? pathnames : null;
   });
-  if (expired) await del(expired.map(v => v.pathname));
+  if (expired) await del(expired);
 }
 
 export async function getVideos(): Promise<Video[]> {
@@ -658,6 +667,44 @@ export async function updateVideo(id: string, updates: { posted?: boolean }): Pr
   });
 }
 
+// Swaps in a new story video, talking head or final video, and removes the file it replaces
+export async function setVideoFile(
+  id: string,
+  part: 'story' | 'talk' | 'final',
+  file: Omit<VideoFile, 'addedAt'> | null,
+  details: Partial<Pick<Video, 'title' | 'caption' | 'projectIds' | 'updateIds' | 'script' | 'posterUrl' | 'posterPathname'>> = {}
+): Promise<Video | null> {
+  let replaced: (string | undefined)[] = [];
+  const video = await changeAdminData(data => {
+    const video = data.videos.find(v => v.id === id);
+    if (!video || !video.url) return null;
+
+    const now = new Date().toISOString();
+    replaced = [details.posterPathname && video.posterPathname];
+    if (part === 'story') {
+      if (file) {
+        replaced.push(video.pathname);
+        Object.assign(video, file);
+      }
+    } else {
+      replaced.push(video[part]?.pathname);
+      if (file) video[part] = { ...file, addedAt: now };
+      else delete video[part];
+    }
+    Object.assign(video, withoutUndefined(details), { updatedAt: now });
+    return video;
+  });
+  const unused = replaced.filter((p): p is string => !!p && p !== file?.pathname);
+  if (video && unused.length) {
+    try {
+      await del(unused);
+    } catch (error) {
+      console.error('Error deleting replaced video file:', error);
+    }
+  }
+  return video;
+}
+
 export async function deleteVideo(id: string): Promise<boolean> {
   const video = await changeAdminData(data => {
     const index = data.videos.findIndex(v => v.id === id);
@@ -666,13 +713,14 @@ export async function deleteVideo(id: string): Promise<boolean> {
   });
   if (!video) return false;
   
-  await del(video.pathname);
+  await del([...videoFiles(video), ...(video.posterPathname ? [video.posterPathname] : [])]);
   return true;
 }
 
-// The content token opens only what the content feed lists, not everything in the store
+// The content token opens only what the content feed and posts list, not everything in the store
 export async function isInContentFeed(pathname: string): Promise<boolean> {
   const data = await getAdminData();
+  if (data.videos.some(v => videoFiles(v).includes(pathname))) return true;
   const photo = data.photos.find(p => p.pathname === pathname);
   return !!photo?.useForContent && data.projects.some(p => p.id === photo.projectId && p.okToShare);
 }

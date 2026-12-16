@@ -18,7 +18,7 @@ The admin area at `/admin` allows Jennifer to manage projects, add progress upda
 - **Updates:** Timeline of site visit updates, each with date, notes, and media
 - **Media:** Photos and videos (up to 50MB via API, larger via direct upload)
 - **Dictation:** Mic button on text fields for voice input (Web Speech API)
-- **Videos:** Finished reels sent back to Jennifer, with a caption to copy and a save button. The file is removed 14 days after it is marked as posted; the title and caption stay
+- **Posts:** Each video sent to Jennifer. She watches it, records herself saying the script (in the browser or by uploading), and gets the final edit back to save and post. All its video files are removed 14 days after it is marked as posted; the title, caption, script and cover stay
 - **Mobile-first:** Designed for on-site use from phone
 
 ### Setup
@@ -103,15 +103,17 @@ Filter by date: `?since=2024-01-01T00:00:00.000Z` (catches projects OR updates c
 
 Media URLs under `/api/photos/file/` need the same `Authorization` header.
 
-### Sending Finished Videos
+### Posts API
 
-All with the same `Authorization` header:
+`/api/videos`, with the same `Authorization` header:
 
-1. `POST /api/videos?step=presign` returns `{ uploadUrl, pathname }`
+1. `POST ?step=presign` returns `{ uploadUrl, pathname }`
 2. `PUT` the MP4 to `uploadUrl` with `Content-Type: video/mp4`
-3. `POST /api/videos` with `{ pathname, title, caption, projectIds, updateIds }`
+3. `POST` with `{ pathname, title, caption, projectIds, updateIds, script, poster }` creates the post. `script` is `[{ at, say }]` and `poster` is a base64 JPEG
+4. When `talk` appears on the post, Jennifer has recorded herself. Download it from `talk.url`
+5. `PUT ?id=...` with `{ finalPathname }` adds the final edit. The same call with `pathname` replaces the first video, and without either it only updates the details
 
-It then shows up at `/admin/#videos`. `GET /api/videos` lists what was sent, and `DELETE /api/videos?id=...` takes one back.
+`GET` lists the posts and `DELETE ?id=...` removes one. Posts open at `/admin/#post-<id>`.
 
 ---
 

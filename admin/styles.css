@@ -536,7 +536,7 @@ body {
   position: fixed;
   bottom: 20px;
   right: 20px;
-  z-index: 1000;
+  z-index: 1003;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1123,24 +1123,7 @@ details[open] .collapse-icon {
   .project-card .quick-update { width: 100%; }
 }
 
-/* Finished videos */
-.video-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 20px;
-}
-
-.video-card { padding: 0; overflow: hidden; }
-
-.video-card video {
-  display: block;
-  width: 100%;
-  aspect-ratio: 9 / 16;
-  background: var(--ink);
-}
-
-.video-body { padding: 16px; }
-
+/* Posts */
 .video-caption {
   font-size: 13px;
   color: var(--ink-soft);
@@ -1148,9 +1131,6 @@ details[open] .collapse-icon {
   max-height: 120px;
   overflow: auto;
 }
-
-.video-actions { display: flex; gap: 8px; margin: 16px 0 12px; }
-.video-actions .btn { flex: 1; }
 
 .video-posted {
   display: flex;
@@ -1166,3 +1146,81 @@ details[open] .collapse-icon {
 /* A video without a still */
 .video-blank { width: 100%; height: 100%; background: var(--ink); }
 .video-blank.update-media-thumb { width: 60px; height: 60px; }
+
+.btn-block { width: 100%; margin-top: 12px; }
+
+.group-title { font-size: 14px; font-weight: 600; margin: 28px 0 10px; }
+.group-title:first-child { margin-top: 0; }
+.group-title span { color: var(--ink-soft); font-weight: 400; margin-left: 4px; }
+
+.post-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 10px;
+  margin-bottom: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+}
+.post-row:hover { border-color: var(--ink-muted); }
+.post-thumb { width: 54px; height: 96px; border-radius: var(--radius-sm); object-fit: cover; background: var(--ink); flex-shrink: 0; }
+.post-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.post-arrow { font-size: 24px; color: var(--ink-muted); }
+
+.stage-record { background: var(--accent-soft); color: var(--accent); }
+.stage-ready { background: var(--success-soft); color: #166534; }
+.stage-editing, .stage-posted { background: var(--bg); color: var(--ink-soft); }
+
+.steps { display: flex; gap: 6px; list-style: none; margin: 16px 0 20px; }
+.steps li { flex: 1; padding-top: 8px; border-top: 3px solid var(--line); font-size: 12px; color: var(--ink-soft); }
+.steps .done { border-color: var(--success); }
+.steps .now { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+#postView { max-width: 520px; margin: 0 auto; }
+#postView summary { cursor: pointer; margin-bottom: 0; }
+#postView details[open] > summary { margin-bottom: 16px; }
+
+.post-video {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 9 / 16;
+  margin: 0 auto;
+  border-radius: var(--radius);
+  background: var(--ink);
+}
+#postBody .video-caption { margin: 12px 0; }
+
+.script p { font-size: 17px; line-height: 1.45; margin-bottom: 12px; }
+.tips { margin: 0 0 8px 18px; font-size: 14px; line-height: 1.7; }
+
+.recorder { position: fixed; inset: 0; z-index: 1002; background: #000; color: #fff; }
+.recorder video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#recorderPreview { transform: scaleX(-1); }
+#recorderReview { object-fit: contain; height: calc(100% - 96px - env(safe-area-inset-bottom)); }
+.recorder-close {
+  position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 2;
+  width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; font-size: 26px; cursor: pointer;
+}
+.recorder-script {
+  position: absolute; top: 0; left: 0; right: 0; height: 34%; overflow: hidden;
+  padding: calc(14px + env(safe-area-inset-top)) 64px 60px 18px;
+  background: linear-gradient(rgba(0,0,0,.75) 65%, transparent);
+}
+.recorder-script p { font-size: 22px; line-height: 1.3; font-weight: 600; margin-bottom: 14px; opacity: .55; }
+.recorder-script .now { opacity: 1; }
+.recorder-script .said { opacity: .25; }
+.recorder-script::after { content: ''; display: block; height: 100%; }
+.recorder-count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 120px; font-weight: 600; text-shadow: 0 2px 20px rgba(0,0,0,.5); }
+.recorder-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; text-align: center;
+  padding: 40px 16px calc(24px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.7));
+}
+.recorder-hint { min-height: 22px; margin-bottom: 12px; font-size: 14px; }
+.recorder-toggle { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff; background: var(--error); background-clip: padding-box; cursor: pointer; }
+.recorder-toggle.on { border-radius: 50%; box-shadow: inset 0 0 0 18px #000; }
+.recorder-done { display: flex; gap: 12px; }
+.recorder-done .btn { flex: 1; }
