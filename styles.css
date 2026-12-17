@@ -595,3 +595,6 @@ nav .logo::after, nav .links a::after, .back-link::after, .contact .cta::after, 
   background: var(--bg-card);
 }
 @media (max-width: 640px) { .about-photo { max-width: 300px; margin-top: 24px; } }
+
+.about p a { color: var(--ink); border-bottom: 1px solid var(--line); transition: border-color .2s; }
+.about p a:hover { border-color: var(--ink-soft); }
