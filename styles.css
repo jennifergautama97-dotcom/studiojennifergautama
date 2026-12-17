@@ -581,3 +581,17 @@ nav .logo, nav .links a, .back-link, .contact .cta, footer a, .bl-meta-link { po
 nav .logo::after, nav .links a::after, .back-link::after, .contact .cta::after, footer a::after, .bl-meta-link::after {
   content: ""; position: absolute; inset: -13px -6px;
 }
+
+/* ---------- about photo ---------- */
+.about-photo {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+  border-radius: 6px;
+  margin-top: 32px;
+  background: var(--bg-card);
+}
+@media (max-width: 640px) { .about-photo { max-width: 300px; margin-top: 24px; } }
