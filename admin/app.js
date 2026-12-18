@@ -961,6 +961,7 @@
       <button type="button" class="btn btn-secondary btn-block" data-do="upload">Upload a video from your phone</button>`;
     const saveAndPost = (label) => `
       <button type="button" class="btn btn-primary btn-block" data-do="save">${label}</button>
+      ${post.final && post.posterUrl ? '<button type="button" class="btn btn-secondary btn-block" data-do="cover">Save cover</button>' : ''}
       <button type="button" class="btn btn-secondary btn-block" data-do="caption">Copy caption</button>
       <div class="video-caption">${escapeHtml(post.caption)}</div>
       <label class="video-posted"><input type="checkbox" ${post.posted ? 'checked' : ''}> I have posted this</label>
@@ -1030,7 +1031,8 @@
     on('record', openRecorder);
     on('upload', () => $('#talkInput').click());
     on('caption', () => copyCaption(post.caption));
-    on('save', btn => saveVideo(post, btn));
+    on('save', btn => saveFile(post, btn));
+    on('cover', btn => saveFile(post, btn, true));
     $('#postBody .video-posted input')?.addEventListener('change', e => setPosted(post, e.target));
   }
 
@@ -1187,35 +1189,39 @@
   }
 
   // On phones the share sheet is the only way to get a video into Photos or straight to Instagram
-  async function saveVideo(video, btn) {
-    const label = btn.textContent;
+  // The cover is the video's opening frame with the title on it. She saves it to her photos and
+  // picks it as the thumbnail when posting (Instagram: Edit cover, then Add from camera roll).
+  async function saveFile(video, btn, isCover = false) {
+    const label = btn.textContent, key = isCover ? 'coverFile' : 'file';
     try {
-      if (!video.file) {
+      if (!video[key]) {
         btn.disabled = true;
-        btn.textContent = 'Getting video...';
-        const res = await fetch(video.final?.url || video.url);
-        if (!res.ok) throw new Error('Failed to download video');
+        btn.textContent = isCover ? 'Getting cover...' : 'Getting video...';
+        const res = await fetch(isCover ? video.posterUrl : video.final?.url || video.url);
+        if (!res.ok) throw new Error('Failed to download');
         const name = video.title.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase();
-        video.file = new File([await res.blob()], `${name}.mp4`, { type: 'video/mp4' });
+        video[key] = isCover
+          ? new File([await res.blob()], `${name}-cover.jpg`, { type: 'image/jpeg' })
+          : new File([await res.blob()], `${name}.mp4`, { type: 'video/mp4' });
       }
 
       const isPhone = window.matchMedia('(hover: none)').matches;
-      if (isPhone && navigator.canShare?.({ files: [video.file] })) {
-        await navigator.share({ files: [video.file] });
+      if (isPhone && navigator.canShare?.({ files: [video[key]] })) {
+        await navigator.share({ files: [video[key]] });
       } else {
         const link = document.createElement('a');
-        link.href = URL.createObjectURL(video.file);
-        link.download = video.file.name;
+        link.href = URL.createObjectURL(video[key]);
+        link.download = video[key].name;
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 60000);
       }
     } catch (e) {
       if (e.name === 'NotAllowedError') {
         // A share has to follow a tap closely, and a slow download uses that time up
-        showToast(`Video is ready. Tap "${label}" again.`);
+        showToast(`${isCover ? 'Cover' : 'Video'} is ready. Tap "${label}" again.`);
       } else if (e.name !== 'AbortError') {
-        console.error('Error saving video:', e);
-        showToast('Failed to save video', 'error');
+        console.error('Error saving file:', e);
+        showToast(isCover ? 'Failed to save cover' : 'Failed to save video', 'error');
       }
     } finally {
       btn.disabled = false;
