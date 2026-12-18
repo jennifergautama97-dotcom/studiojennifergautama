@@ -3,6 +3,7 @@ import { head } from '@vercel/blob';
 import { isAuthenticated, verifyContentApiToken, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
 import { getVideos, createVideo, updateVideo, setVideoFile, deleteVideo, uploadPoster, getAccessMode } from '../_lib/blob';
 import { createUploadUrl } from '../_lib/presign';
+import { notify } from '../_lib/notify';
 
 const MAX_TALK_SIZE = 500 * 1024 * 1024;
 const TALK_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
@@ -85,6 +86,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(400).json({ error: 'Invalid talking head' });
         }
         video = await setVideoFile(id, 'talk', talkPathname && await uploadedFile(talkPathname));
+        // The content token is the laptop tools, so only her own uploads send an alert
+        if (video && talkPathname && !hasToken) await notify(req, `Talking head uploaded for "${video.title}". Ready for the final edit.`, `/admin/#post-${id}`);
       } else if (posted !== undefined) {
         video = await updateVideo(id, { posted });
       } else {

@@ -3,6 +3,7 @@ import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requi
 import { uploadPhoto, uploadPoster, createPhoto, getProjectPhotos, isPrivateStore } from '../_lib/blob';
 import { handlePresign } from '../_lib/presign';
 import { handleRegister } from '../_lib/register';
+import { handleNotify } from '../_lib/notify';
 import type { MediaType } from '../_lib/types';
 
 // Vercel Hobby allows 12 functions per deployment and every file in api/ outside _lib is one,
@@ -10,6 +11,7 @@ import type { MediaType } from '../_lib/types';
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.query.step === 'presign') return handlePresign(req, res);
   if (req.query.step === 'register') return handleRegister(req, res);
+  if (req.query.step === 'notify') return handleNotify(req, res);
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });

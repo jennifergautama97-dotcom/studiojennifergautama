@@ -482,6 +482,7 @@
         if (idx !== -1) currentUpdates[idx] = update;
       } else {
         await createUpdateFromForm();
+        sendAlert({ projectId: currentProject.id, newUpdate: true, media: [] });
       }
 
       hideModal('updateModal');
@@ -523,6 +524,7 @@
 
     let uploadedCount = 0;
     let failedCount = 0;
+    const newUpdate = !editingUpdateId, added = [];
 
     for (const file of files) {
       const isVideo = file.type.startsWith('video/');
@@ -546,6 +548,7 @@
         if (media) {
           currentPhotos.push(media);
           currentUpdateMedia.push(media);
+          added.push(media);
           uploadedCount++;
         }
       } catch (e) {
@@ -559,6 +562,7 @@
     renderUpdateMediaGrid();
     renderUpdatesList();
     showUploadResult(uploadedCount, failedCount);
+    if (added.length) sendAlert({ projectId: currentProject.id, newUpdate, media: added });
   }
 
   async function uploadMedia(file, projectId, updateId = null) {
@@ -702,6 +706,22 @@
     if (container) container.hidden = true;
   }
 
+  // One Telegram alert per batch of uploads, not one per file. It is sent in the background and
+  // never shows an error, because the alert is for us, not for her.
+  function sendAlert({ projectId, newUpdate = false, media }) {
+    fetch('/api/photos/upload?step=notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectId,
+        newUpdate,
+        toUpdate: media.some(m => m.updateId),
+        photos: media.filter(m => m.mediaType !== 'video').length,
+        videos: media.filter(m => m.mediaType === 'video').length,
+      }),
+    }).catch(() => {});
+  }
+
   function showUploadResult(uploadedCount, failedCount) {
     if (uploadedCount > 0) {
       showToast(`${uploadedCount} file${uploadedCount > 1 ? 's' : ''} uploaded`, 'success');
@@ -720,6 +740,7 @@
     $('#uploadText').textContent = 'Uploading...';
     let uploadedCount = 0;
     let failedCount = 0;
+    const added = [];
 
     for (const file of files) {
       const isVideo = file.type.startsWith('video/');
@@ -736,6 +757,7 @@
         const media = await uploadMedia(file, currentProject.id, null);
         if (media) {
           currentPhotos.push(media);
+          added.push(media);
           uploadedCount++;
         }
       } catch (e) {
@@ -750,6 +772,7 @@
     updateTabCounts();
     renderPhotoGrid();
     showUploadResult(uploadedCount, failedCount);
+    if (added.length) sendAlert({ projectId: currentProject.id, media: added });
   }
 
   async function deletePhoto(photoId) {

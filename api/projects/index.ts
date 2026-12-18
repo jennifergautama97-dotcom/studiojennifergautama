@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth, verifyContentApiToken, checkAdminPasswordConfigured, requireBlobConfigured, checkContentApiTokenConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
 import { getProjects, createProject, getAdminData } from '../_lib/blob';
+import { notify } from '../_lib/notify';
 import type { ContentFeedProject, ContentFeedPhoto, ContentFeedUpdate, ContentFeedMedia } from '../_lib/types';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -119,6 +120,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         heroImageUrl: body.heroImageUrl,
       });
 
+      await notify(req, 'New project created', `/admin/#project-${project.id}`);
       return res.status(200).json(project);
     } catch (error) {
       handleBlobError(error, res);
