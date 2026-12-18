@@ -120,7 +120,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         heroImageUrl: body.heroImageUrl,
       });
 
-      await notify(req, 'New project created', `/admin/#project-${project.id}`);
+      await notify(req, `New project created: ${project.name || 'untitled'}`, `/admin/#project-${project.id}`);
       return res.status(200).json(project);
     } catch (error) {
       handleBlobError(error, res);

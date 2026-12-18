@@ -1,9 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth } from './auth';
+import { getProject, getUpdate } from './blob';
 
 // Sends a short Telegram message when Jennifer changes something in the admin, so the person making her videos
-// knows without keeping a session open. Only the kind of change and a link are sent, never names,
-// notes or photos. A failed alert must never stop her save, so errors are logged and ignored.
+// knows without keeping a session open. It says what changed, in which project, with a link, but never
+// sends her notes or photos. A failed alert must never stop her save, so errors are logged and ignored.
 export async function notify(req: VercelRequest, text: string, path = '/admin/'): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) return;
@@ -21,22 +22,33 @@ export async function notify(req: VercelRequest, text: string, path = '/admin/')
 }
 
 const many = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const list = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0] || '';
+const day = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-// The admin calls this once after a batch of uploads, or after saving a new update with no files
+// The admin calls this once when the update window closes, or after a batch of project photos.
+// It sends counts and the project name, but never the note itself, which can mention clients.
 export async function handleNotify(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
   if (!requireAuth(req, res)) return;
 
-  const { projectId, newUpdate, toUpdate, photos, videos } = req.body || {};
+  const { projectId, updateId, newUpdate, noteChanged, photos, videos } = req.body || {};
   if (typeof projectId !== 'string') {
     return res.status(400).json({ error: 'projectId is required' });
   }
-  const files = [photos > 0 && many(photos, 'photo'), videos > 0 && many(videos, 'video')].filter(Boolean).join(' and ');
-  const text = newUpdate
-    ? `New update added${files ? ` with ${files}` : ''}`
-    : `${files || 'Nothing'} added to ${toUpdate ? 'an update' : 'a project'}`;
+  const project = await getProject(projectId), update = typeof updateId === 'string' ? await getUpdate(updateId) : null;
+  const name = project?.name || 'A project', files = [photos > 0 && many(photos, 'photo'), videos > 0 && many(videos, 'video')].filter((x): x is string => !!x);
+  let text;
+  if (update && newUpdate) {
+    const parts = [...files, ...(update.notes.trim() ? ['a note'] : [])];
+    text = `${name}: new update (${day(update.date)})${parts.length ? ` with ${list(parts)}` : ''}`;
+  } else if (update) {
+    const changes = [...(files.length ? [`${list(files)} added`] : []), ...(noteChanged ? ['note changed'] : [])];
+    text = `${name}, ${day(update.date)} update: ${changes.join(', ') || 'changed'}`;
+  } else {
+    text = `${name}: ${list(files) || 'nothing'} added to the project photos`;
+  }
   await notify(req, text, `/admin/#project-${encodeURIComponent(projectId)}`);
   return res.status(200).json({ success: true });
 }

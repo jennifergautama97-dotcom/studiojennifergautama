@@ -10,6 +10,8 @@
   let editingPhotoId = null;
   let editingUpdateId = null;
   let currentUpdateMedia = [];
+  // What changed while the update window was open, sent as one Telegram alert when it closes
+  let updateAlert = null;
   let recognition = null;
   let activeRecordingBtn = null;
 
@@ -374,6 +376,7 @@
 
   function openUpdateModal(updateId = null) {
     editingUpdateId = updateId;
+    updateAlert = { updateId, newUpdate: !updateId, media: [], notes: currentUpdates.find(u => u.id === updateId)?.notes || '' };
     
     if (updateId) {
       const update = currentUpdates.find(u => u.id === updateId);
@@ -481,8 +484,7 @@
         const idx = currentUpdates.findIndex(u => u.id === editingUpdateId);
         if (idx !== -1) currentUpdates[idx] = update;
       } else {
-        await createUpdateFromForm();
-        sendAlert({ projectId: currentProject.id, newUpdate: true, media: [] });
+        updateAlert.updateId = (await createUpdateFromForm()).id;
       }
 
       hideModal('updateModal');
@@ -504,6 +506,7 @@
       
       currentPhotos = currentPhotos.filter(p => p.updateId !== editingUpdateId);
       currentUpdates = currentUpdates.filter(u => u.id !== editingUpdateId);
+      updateAlert = null;
       
       hideModal('deleteUpdateModal');
       hideModal('updateModal');
@@ -524,7 +527,6 @@
 
     let uploadedCount = 0;
     let failedCount = 0;
-    const newUpdate = !editingUpdateId, added = [];
 
     for (const file of files) {
       const isVideo = file.type.startsWith('video/');
@@ -540,7 +542,7 @@
       try {
         // Media is linked by update ID, so a new update has to be saved before its first file
         if (!editingUpdateId) {
-          editingUpdateId = (await createUpdateFromForm()).id;
+          editingUpdateId = updateAlert.updateId = (await createUpdateFromForm()).id;
           $('#updateModalTitle').textContent = 'Edit Update';
           $('#deleteUpdateBtn').hidden = false;
         }
@@ -548,7 +550,7 @@
         if (media) {
           currentPhotos.push(media);
           currentUpdateMedia.push(media);
-          added.push(media);
+          updateAlert.media.push(media);
           uploadedCount++;
         }
       } catch (e) {
@@ -562,7 +564,6 @@
     renderUpdateMediaGrid();
     renderUpdatesList();
     showUploadResult(uploadedCount, failedCount);
-    if (added.length) sendAlert({ projectId: currentProject.id, newUpdate, media: added });
   }
 
   async function uploadMedia(file, projectId, updateId = null) {
@@ -708,18 +709,31 @@
 
   // One Telegram alert per batch of uploads, not one per file. It is sent in the background and
   // never shows an error, because the alert is for us, not for her.
-  function sendAlert({ projectId, newUpdate = false, media }) {
+  function sendAlert({ projectId, updateId = null, newUpdate = false, noteChanged = false, media }) {
     fetch('/api/photos/upload?step=notify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      // keepalive lets it finish even if she closes the tab straight after
+      keepalive: true,
       body: JSON.stringify({
         projectId,
+        updateId,
         newUpdate,
-        toUpdate: media.some(m => m.updateId),
+        noteChanged,
         photos: media.filter(m => m.mediaType !== 'video').length,
         videos: media.filter(m => m.mediaType === 'video').length,
       }),
     }).catch(() => {});
+  }
+
+  function sendUpdateAlert() {
+    const a = updateAlert, saved = a && currentUpdates.find(u => u.id === a.updateId);
+    updateAlert = null;
+    if (!saved || !currentProject?.id) return;
+    const noteChanged = !a.newUpdate && (saved.notes || '') !== a.notes;
+    if (a.newUpdate || a.media.length || noteChanged) {
+      sendAlert({ projectId: currentProject.id, updateId: a.updateId, newUpdate: a.newUpdate, noteChanged, media: a.media });
+    }
   }
 
   function showUploadResult(uploadedCount, failedCount) {
@@ -1376,6 +1390,7 @@
 
   function hideModal(id) {
     cancelRecording();
+    if (id === 'updateModal') sendUpdateAlert();
     const modal = $(`#${id}`);
     modal.hidden = true;
     // Hiding a video doesn't stop its sound or its download
@@ -1558,6 +1573,8 @@
     $('#saveUpdateEdit').addEventListener('click', saveUpdate);
     $('#cancelUpdateEdit').addEventListener('click', () => hideModal('updateModal'));
     $('#closeUpdateModal').addEventListener('click', () => hideModal('updateModal'));
+    // Closing the tab with the update window open still sends its alert
+    window.addEventListener('pagehide', sendUpdateAlert);
     $('#deleteUpdateBtn').addEventListener('click', () => showModal('deleteUpdateModal'));
 
     // Delete update modal
