@@ -1025,7 +1025,7 @@
           ${saveAndPost('Save this video')}
         </details>`;
     }
-    $('#postBody').innerHTML = body;
+    $('#postBody').innerHTML = body + commentsCard(post);
 
     const on = (name, run) => $$(`#postBody [data-do="${name}"]`).forEach(btn => btn.addEventListener('click', () => run(btn)));
     on('record', openRecorder);
@@ -1034,6 +1034,67 @@
     on('save', btn => saveFile(post, btn));
     on('cover', btn => saveFile(post, btn, true));
     $('#postBody .video-posted input')?.addEventListener('change', e => setPosted(post, e.target));
+    $('#commentForm').addEventListener('submit', e => sendComment(post, e));
+    const mic = $('#postBody .mic-btn');
+    if (window.SpeechRecognition || window.webkitSpeechRecognition) mic.addEventListener('click', () => toggleRecording(mic));
+    else mic.classList.add('hidden');
+  }
+
+  // Her notes on a post, so changes reach us without a message on the side
+  function commentsCard(post) {
+    const comments = post.comments || [];
+    return `
+      <div class="card mt-4">
+        <h2 class="card-title">Changes or ideas?</h2>
+        ${comments.map(c => `
+          <div class="comment">
+            <p>${escapeHtml(c.text)}</p>
+            <span class="form-hint">${shortDate(c.createdAt)}</span>
+          </div>`).join('')}
+        <form id="commentForm">
+          <label class="sr-only" for="commentText">Comment</label>
+          <div class="textarea-with-mic">
+            <textarea id="commentText" class="form-textarea" rows="3" maxlength="2000" placeholder="e.g. Use the kitchen photo at the start, or say 'cabinet' not 'carpentry'"></textarea>
+            <button type="button" class="mic-btn" data-field="commentText" title="Start voice input">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" x2="12" y1="19" y2="22"/>
+              </svg>
+            </button>
+          </div>
+          <button type="submit" class="btn btn-secondary btn-block">Send comment</button>
+        </form>
+        <p class="form-hint mt-2">We read these before making the next version.</p>
+      </div>`;
+  }
+
+  async function sendComment(post, event) {
+    event.preventDefault();
+    stopRecording();
+    const field = $('#commentText'), button = event.target.querySelector('[type="submit"]');
+    const text = field.value.trim();
+    if (!text) return field.focus();
+    button.disabled = true;
+    try {
+      const res = await fetch(`/api/videos?id=${post.id}&step=comment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      const saved = await res.json();
+      if (!res.ok) {
+        showToast(saved.error || 'Failed to send', 'error');
+        return;
+      }
+      renderPost(saved);
+      showToast('Comment sent. Thank you!', 'success');
+    } catch (e) {
+      console.error('Error sending comment:', e);
+      showToast('The comment did not send. Please try again.', 'error');
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function uploadTalk(file) {

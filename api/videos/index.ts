@@ -1,10 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { head } from '@vercel/blob';
 import { isAuthenticated, verifyContentApiToken, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
-import { getVideos, createVideo, updateVideo, setVideoFile, deleteVideo, uploadPoster, getAccessMode } from '../_lib/blob';
+import { getVideos, createVideo, updateVideo, addVideoComment, setVideoFile, deleteVideo, uploadPoster, getAccessMode } from '../_lib/blob';
 import { createUploadUrl } from '../_lib/presign';
 import { notify } from '../_lib/notify';
 
+const MAX_COMMENT_LENGTH = 2000;
 const MAX_TALK_SIZE = 500 * 1024 * 1024;
 const TALK_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
 
@@ -43,6 +44,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const pathname = `admin/videos/talk-${Date.now()}.${extension}`;
         // Phone uploads can be slow
         return res.status(200).json({ uploadUrl: await createUploadUrl(pathname, 60), pathname });
+      }
+
+      if (req.query.step === 'comment') {
+        const { id } = req.query, text = String(req.body?.text || '').trim();
+        if (typeof id !== 'string' || !text || text.length > MAX_COMMENT_LENGTH) {
+          return res.status(400).json({ error: text ? 'That comment is too long' : 'Please write a comment' });
+        }
+        const video = await addVideoComment(id, text);
+        if (!video) {
+          return res.status(404).json({ error: 'Video not found' });
+        }
+        // Like the other alerts, it says where but not what, because her words can mention clients
+        if (!hasToken) await notify(req, `New comment on "${video.title}"`, `/admin/#post-${id}`);
+        return res.status(200).json(video);
       }
 
       if (!hasToken) {

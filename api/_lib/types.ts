@@ -58,6 +58,13 @@ export interface ProjectListItem extends Project {
   videoCount: number;
 }
 
+// A note from Jennifer on a post, for the next version or the next video
+export interface PostComment {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface VideoFile {
   url: string;
   pathname: string;
@@ -81,6 +88,7 @@ export interface Video {
   posterPathname?: string;
   talk?: VideoFile;
   final?: VideoFile;
+  comments?: PostComment[];
   posted: boolean;
   postedAt?: string;
   removeFileAt?: string;

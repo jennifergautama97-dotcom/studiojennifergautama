@@ -705,6 +705,17 @@ export async function setVideoFile(
   return video;
 }
 
+export async function addVideoComment(id: string, text: string): Promise<Video | null> {
+  return changeAdminData(data => {
+    const video = data.videos.find(v => v.id === id);
+    if (!video) return null;
+    const now = new Date().toISOString();
+    (video.comments ??= []).push({ id: generateId(), text, createdAt: now });
+    video.updatedAt = now;
+    return video;
+  });
+}
+
 export async function deleteVideo(id: string): Promise<boolean> {
   const video = await changeAdminData(data => {
     const index = data.videos.findIndex(v => v.id === id);
