@@ -48,13 +48,15 @@
   }
 
   // Toast notifications
-  function showToast(message, type = 'info') {
+  // `stay` is for news she must not miss, like a file that was not added. It stays until she taps it.
+  function showToast(message, type = 'info', stay = false) {
     const container = $('#toastContainer');
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    toast.textContent = message;
+    toast.textContent = stay ? `${message} Tap to close.` : message;
     container.appendChild(toast);
-    setTimeout(() => toast.remove(), 3000);
+    if (stay) toast.addEventListener('click', () => toast.remove());
+    else setTimeout(() => toast.remove(), 3000);
   }
 
   // Load projects
@@ -526,15 +528,22 @@
     }
   }
 
+  // The same limit as api/_lib/presign.ts
   function acceptedFiles(files) {
-    return [...files].filter(file => {
-      if (!file.type.startsWith('video/') && !file.type.startsWith('image/')) return false;
-      if (file.size > 100 * 1024 * 1024) {
-        showToast('File must be under 100MB', 'error');
-        return false;
-      }
-      return true;
+    const refused = [];
+    const accepted = [...files].filter(file => {
+      const error = !file.type.startsWith('video/') && !file.type.startsWith('image/') ? 'not a photo or video'
+        : file.size > 500 * 1024 * 1024 ? `${Math.round(file.size / 1024 / 1024)} MB, over the 500 MB limit`
+        : null;
+      if (error) refused.push({ name: file.name, type: file.type, size: file.size, error });
+      return !error;
     });
+    if (refused.length) {
+      const tooBig = refused.some(f => f.error.includes('limit'));
+      showToast(`Not added: ${refused.map(f => `${f.name} (${f.error})`).join(', ')}.${tooBig ? ' Trim the video, or record in 1080p instead of 4K.' : ''}`, 'error', true);
+      sendFailureAlert(refused);
+    }
+    return accepted;
   }
 
   async function uploadUpdateMedia(files) {
@@ -544,7 +553,12 @@
     }
 
     const accepted = acceptedFiles(files), projectId = currentProject.id, alert = updateAlert;
-    if (!accepted.length || creatingUpdate) return;
+    if (!accepted.length) return;
+    const count = accepted.length > 1 ? `${accepted.length} files were` : '1 file was';
+    if (creatingUpdate) {
+      showToast(`Still saving the update, so ${count} not added. Add again now.`, 'error', true);
+      return;
+    }
 
     let updateId = editingUpdateId;
     if (!updateId) {
@@ -554,7 +568,7 @@
         updateId = (await createUpdateFromForm()).id;
       } catch (e) {
         console.error('Error saving update:', e);
-        showToast('Failed to add the files. Please try again.', 'error');
+        showToast(`The update could not be saved, so ${count} not added. Check your connection and add again.`, 'error', true);
         return;
       } finally {
         creatingUpdate = $('#saveUpdateEdit').disabled = false;
@@ -592,16 +606,18 @@
       if (items[0].postId) return;
       showToast(`${items.length} file${items.length > 1 ? 's' : ''} uploaded`, 'success');
       sendAlert({ projectId: items[0].projectId, updateId: items[0].updateId, media: items });
-    }
+    },
+    onFailed: sendFailureAlert
   });
 
-  let uploadStatus = { items: [], percent: 0, problem: null };
+  let uploadStatus = { items: [], percent: 0, problem: null, screenLocks: false };
 
   function renderUploadStatus(change) {
     Object.assign(uploadStatus, change);
-    const { items, percent, problem } = uploadStatus;
+    const { items, percent, problem, screenLocks } = uploadStatus;
     const waiting = items.filter(i => i.state === 'waiting').length;
-    const failed = items.filter(i => i.state === 'failed').length;
+    const failedItems = items.filter(i => i.state === 'failed'), failed = failedItems.length;
+    const unsaved = items.filter(i => i.state === 'waiting' && i.unsaved).length;
     const files = (n) => `${n} file${n === 1 ? '' : 's'}`;
 
     $('#uploadBar').hidden = !waiting && !failed;
@@ -612,8 +628,14 @@
       problem === 'signin' ? `${files(waiting)} waiting. Log in again to finish.` :
       problem === 'offline' ? `No connection. ${files(waiting)} will upload when you are back online.` :
       `Uploading, ${files(waiting)} left (${percent}%)`;
+    $('#uploadBarHint').textContent =
+      unsaved ? `Your phone is too full to keep ${files(unsaved)}, so stay on this page until they finish.` :
+      screenLocks ? 'Keep the screen on until this finishes. It pauses when the phone locks, and Low Power Mode locks it sooner.' :
+      'Keep using the admin. If you leave Safari it pauses, then carries on when you open this page again.';
     $('#uploadBarFailed').hidden = !failed;
-    $('#uploadBarFailedText').textContent = `${files(failed)} did not upload.`;
+    $('#uploadBarFailedText').textContent = `${files(failed)} did not upload: ` +
+      failedItems.slice(0, 5).map(i => `${i.name} (${i.error || 'it failed'})`).join(', ') +
+      (failed > 5 ? ` and ${failed - 5} more.` : '.');
 
     if (change.items) renderPendingMedia();
   }
@@ -657,6 +679,18 @@
         noteChanged,
         photos: media.filter(m => m.mediaType !== 'video').length,
         videos: media.filter(m => m.mediaType === 'video').length,
+      }),
+    }).catch(() => {});
+  }
+
+  // Tells us when a file did not make it, with its kind, size and the reason. Never its name.
+  function sendFailureAlert(items) {
+    fetch('/api/photos/upload?step=notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        failed: items.map(i => ({ kind: i.type.startsWith('video/') ? 'video' : 'photo', size: i.size, error: i.error || 'failed' })),
       }),
     }).catch(() => {});
   }
@@ -982,7 +1016,7 @@
   async function uploadTalk(file) {
     const type = file.type.split(';')[0] || (/\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4');
     if (file.size > 500 * 1024 * 1024) {
-      showToast('That video is over 500MB. Record in 1080p instead of 4K and try again.', 'error');
+      showToast('That video is over 500MB. Record in 1080p instead of 4K and try again.', 'error', true);
       return;
     }
     await uploads.add([new File([file], file.name, { type })], { postId: currentPost.id });

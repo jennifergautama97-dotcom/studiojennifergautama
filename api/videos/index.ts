@@ -45,8 +45,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(400).json({ error: 'Invalid pathname' });
         }
         const pathname = resumed || `admin/videos/talk-${Date.now()}.${extension}`;
-        // Phone uploads can be slow
-        return res.status(200).json({ uploadUrl: await createUploadUrl(pathname, 60), pathname, access: await getAccessMode() });
+        // Phone uploads can be slow, and a link that runs out halfway through a file fails it
+        return res.status(200).json({ uploadUrl: await createUploadUrl(pathname, 12 * 60), pathname, access: await getAccessMode() });
       }
 
       if (req.query.step === 'comment') {

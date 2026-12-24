@@ -2,7 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAuth, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar } from './auth';
 import { getAccessMode } from './blob';
 
-const MAX_SIZE = 100 * 1024 * 1024; // 100MB
+// The same limit as acceptedFiles in admin/app.js, and under the 512MB that Blob can cache
+const MAX_SIZE = 500 * 1024 * 1024;
 const ALLOWED_TYPES = [
   'image/jpeg', 'image/png', 'image/gif', 'image/webp',
   'video/mp4', 'video/webm', 'video/quicktime', 'video/mov'
@@ -46,7 +47,7 @@ export async function handlePresign(req: VercelRequest, res: VercelResponse) {
     }
 
     if (size && size > MAX_SIZE) {
-      return res.status(400).json({ error: 'File too large. Maximum size is 100MB' });
+      return res.status(400).json({ error: 'File too large. Maximum size is 500MB' });
     }
 
     const folder = `admin/photos/${projectId}/`;
@@ -57,8 +58,8 @@ export async function handlePresign(req: VercelRequest, res: VercelResponse) {
     const pathname = resumed || `${folder}${Date.now()}-${filename.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
 
     return res.status(200).json({
-      // Phone uploads can be slow
-      uploadUrl: await createUploadUrl(pathname, 60),
+      // Phone uploads can be slow, and a link that runs out halfway through a file fails it
+      uploadUrl: await createUploadUrl(pathname, 12 * 60),
       access: await getAccessMode(),
       pathname,
       projectId,
