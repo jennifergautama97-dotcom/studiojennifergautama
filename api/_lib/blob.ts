@@ -383,7 +383,10 @@ export async function createPhoto(photo: Omit<Photo, 'id' | 'createdAt' | 'updat
     createdAt: now,
     updatedAt: now,
   };
-  await changeAdminData(data => {
+  const saved = await changeAdminData(data => {
+    // A phone that lost the answer registers the same file again
+    const existing = photo.pathname && data.photos.find(p => p.pathname === photo.pathname);
+    if (existing) return existing;
     data.photos.push(newPhoto);
     
     // Update project's updatedAt
@@ -393,7 +396,7 @@ export async function createPhoto(photo: Omit<Photo, 'id' | 'createdAt' | 'updat
     }
     return newPhoto;
   });
-  return newPhoto;
+  return saved || newPhoto;
 }
 
 export async function updatePhoto(id: string, updates: Partial<Omit<Photo, 'id' | 'projectId' | 'createdAt' | 'updateId'>> & { updateId?: string | null }): Promise<Photo | null> {

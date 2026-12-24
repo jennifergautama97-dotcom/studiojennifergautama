@@ -21,6 +21,21 @@
           <button id="logoutBtn" class="btn btn-ghost btn-sm">Log out</button>
         </nav>
       </div>
+      <div id="uploadBar" class="upload-bar" role="status" hidden>
+        <div id="uploadBarSending">
+          <div class="upload-bar-row">
+            <span id="uploadBarTitle"></span>
+            <button type="button" class="btn btn-secondary btn-sm" id="uploadBarSignIn" hidden>Log in</button>
+          </div>
+          <div class="upload-progress-bar"><div class="upload-progress-fill" id="uploadBarFill"></div></div>
+          <p class="form-hint">Keep using the admin. If you leave Safari it pauses, then carries on when you open this page again.</p>
+        </div>
+        <div class="upload-bar-row" id="uploadBarFailed" hidden>
+          <span id="uploadBarFailedText"></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="uploadBarRetry">Try again</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="uploadBarRemove">Remove</button>
+        </div>
+      </div>
     </header>
 
     <main class="admin-main">
@@ -311,6 +326,7 @@
             <input type="file" id="updateFileInput" accept="image/*,video/*" multiple class="sr-only">
             <div class="upload-text">📷 Add media</div>
           </div>
+          <p class="form-hint mt-2" id="updateMediaPending" hidden></p>
           <div id="updateMediaGrid" class="media-grid"></div>
         </div>
       </div>
@@ -339,6 +355,7 @@
     </div>
   </div>
 
+  <script src="/admin/uploads.js"></script>
   <script src="/admin/app.js"></script>
 </body>
 </html>
