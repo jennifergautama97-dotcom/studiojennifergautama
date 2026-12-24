@@ -621,7 +621,7 @@
   function renderPendingMedia() {
     const count = uploadStatus.items.filter(i => i.state === 'waiting' && i.updateId && i.updateId === editingUpdateId).length;
     $('#updateMediaPending').hidden = !count;
-    $('#updateMediaPending').textContent = `${count} still uploading. You can save and close this.`;
+    $('#updateMediaPending').textContent = `${count} still uploading. You can tap Save now, but keep this page open in Safari until they finish.`;
   }
 
   function showUploaded(item, result) {
