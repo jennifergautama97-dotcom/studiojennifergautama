@@ -16,7 +16,8 @@ The admin area at `/admin` allows Jennifer to manage projects, add progress upda
 - **Summary:** What the project is about
 - **Project Brief:** One free-text field (collapsible) for the project's story, stored in `storyNotes`
 - **Updates:** Timeline of site visit updates, each with date, notes, and media
-- **Media:** Photos and videos (up to 50MB via API, larger via direct upload)
+- **Media:** Photos and videos up to 100MB, sent straight to Blob storage
+- **Upload queue:** Files are saved on the phone first and upload while she uses the rest of the admin. Leaving Safari pauses them, and they carry on from the last finished part when the admin is open again (`admin/uploads.js`)
 - **Dictation:** Mic button on text fields for voice input (Web Speech API)
 - **Posts:** Each video sent to Jennifer. She watches it, records herself saying the script (in the browser or by uploading), and gets the final edit back to save and post. All its video files are removed 14 days after it is marked as posted; the title, caption, script and cover stay
 - **Mobile-first:** Designed for on-site use from phone

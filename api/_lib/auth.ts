@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { BlobNotFoundError } from '@vercel/blob';
 
 const COOKIE_NAME = 'admin_session';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
@@ -131,6 +132,8 @@ export function handleBlobError(error: unknown, res: VercelResponse): void {
   if (error && typeof error === 'object' && 'name' in error && error.name === 'BlobReadError') {
     const e = error as unknown as { message: string; statusCode?: number };
     res.status(e.statusCode || 503).json({ error: e.message });
+  } else if (error instanceof BlobNotFoundError) {
+    res.status(404).json({ error: 'File not found' });
   } else {
     console.error('Unexpected error:', error);
     res.status(500).json({ error: 'Internal server error' });

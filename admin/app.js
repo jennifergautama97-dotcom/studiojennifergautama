@@ -10,7 +10,9 @@
   let editingPhotoId = null;
   let editingUpdateId = null;
   let currentUpdateMedia = [];
-  // What changed while the update window was open, sent as one Telegram alert when it closes
+  let creatingUpdate = false;
+  // What changed while the update window was open, sent as one Telegram alert when it closes.
+  // Its photos and videos have their own alert once they are all in.
   let updateAlert = null;
   let recognition = null;
   let activeRecordingBtn = null;
@@ -264,6 +266,8 @@
       const res = await fetch(`/api/projects/${currentProject.id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Failed to delete project');
       
+      const deletedId = currentProject.id;
+      uploads.removeWhere(i => i.projectId === deletedId);
       showToast('Project deleted', 'success');
       hideModal('deleteModal');
       savedForm = null;
@@ -376,7 +380,7 @@
 
   function openUpdateModal(updateId = null) {
     editingUpdateId = updateId;
-    updateAlert = { updateId, newUpdate: !updateId, media: [], notes: currentUpdates.find(u => u.id === updateId)?.notes || '' };
+    updateAlert = { updateId, newUpdate: !updateId, notes: currentUpdates.find(u => u.id === updateId)?.notes || '' };
     
     if (updateId) {
       const update = currentUpdates.find(u => u.id === updateId);
@@ -396,6 +400,7 @@
     }
     
     renderUpdateMediaGrid();
+    renderPendingMedia();
     showModal('updateModal');
   }
 
@@ -506,6 +511,8 @@
       
       currentPhotos = currentPhotos.filter(p => p.updateId !== editingUpdateId);
       currentUpdates = currentUpdates.filter(u => u.id !== editingUpdateId);
+      const deletedId = editingUpdateId;
+      uploads.removeWhere(i => i.updateId === deletedId);
       updateAlert = null;
       
       hideModal('deleteUpdateModal');
@@ -519,197 +526,125 @@
     }
   }
 
+  function acceptedFiles(files) {
+    return [...files].filter(file => {
+      if (!file.type.startsWith('video/') && !file.type.startsWith('image/')) return false;
+      if (file.size > 100 * 1024 * 1024) {
+        showToast('File must be under 100MB', 'error');
+        return false;
+      }
+      return true;
+    });
+  }
+
   async function uploadUpdateMedia(files) {
     if (!currentProject.id) {
       showToast('Save the project first', 'error');
       return;
     }
 
-    let uploadedCount = 0;
-    let failedCount = 0;
+    const accepted = acceptedFiles(files), projectId = currentProject.id, alert = updateAlert;
+    if (!accepted.length || creatingUpdate) return;
 
-    for (const file of files) {
-      const isVideo = file.type.startsWith('video/');
-      const isImage = file.type.startsWith('image/');
-      if (!isVideo && !isImage) continue;
-
-      if (file.size > 100 * 1024 * 1024) {
-        showToast('File must be under 100MB', 'error');
-        continue;
-      }
-
-      showUploadProgress(0, file.name);
+    let updateId = editingUpdateId;
+    if (!updateId) {
+      // Media is linked by update ID, so a new update has to be saved before its first file
+      creatingUpdate = $('#saveUpdateEdit').disabled = true;
       try {
-        // Media is linked by update ID, so a new update has to be saved before its first file
-        if (!editingUpdateId) {
-          editingUpdateId = updateAlert.updateId = (await createUpdateFromForm()).id;
-          $('#updateModalTitle').textContent = 'Edit Update';
-          $('#deleteUpdateBtn').hidden = false;
-        }
-        const media = await uploadMedia(file, currentProject.id, editingUpdateId);
-        if (media) {
-          currentPhotos.push(media);
-          currentUpdateMedia.push(media);
-          updateAlert.media.push(media);
-          uploadedCount++;
-        }
+        updateId = (await createUpdateFromForm()).id;
       } catch (e) {
-        console.error('Upload error:', e);
-        failedCount++;
+        console.error('Error saving update:', e);
+        showToast('Failed to add the files. Please try again.', 'error');
+        return;
       } finally {
-        hideUploadProgress();
+        creatingUpdate = $('#saveUpdateEdit').disabled = false;
       }
+      // She may have closed the window while it was saving
+      if (updateAlert === alert) {
+        editingUpdateId = alert.updateId = updateId;
+        $('#updateModalTitle').textContent = 'Edit Update';
+        $('#deleteUpdateBtn').hidden = false;
+      }
+      renderUpdatesList();
     }
+    await uploads.add(accepted, { projectId, updateId });
+  }
 
-    renderUpdateMediaGrid();
+  async function uploadFiles(files) {
+    if (!currentProject.id) {
+      showToast('Save the project first before uploading photos', 'error');
+      return;
+    }
+    const accepted = acceptedFiles(files);
+    if (accepted.length) await uploads.add(accepted, { projectId: currentProject.id, updateId: null });
+  }
+
+  // Uploads carry on while she uses the rest of the admin
+  const uploads = createUploadQueue({
+    async prepare(file, item) {
+      if (item.postId) return { blob: file };
+      if (item.type.startsWith('image/')) return { blob: await resizeImage(file, 1920) };
+      return { blob: file, poster: await videoStill(file) };
+    },
+    onChange: renderUploadStatus,
+    onUploaded: showUploaded,
+    onBatchDone(items) {
+      if (items[0].postId) return;
+      showToast(`${items.length} file${items.length > 1 ? 's' : ''} uploaded`, 'success');
+      sendAlert({ projectId: items[0].projectId, updateId: items[0].updateId, media: items });
+    }
+  });
+
+  let uploadStatus = { items: [], percent: 0, problem: null };
+
+  function renderUploadStatus(change) {
+    Object.assign(uploadStatus, change);
+    const { items, percent, problem } = uploadStatus;
+    const waiting = items.filter(i => i.state === 'waiting').length;
+    const failed = items.filter(i => i.state === 'failed').length;
+    const files = (n) => `${n} file${n === 1 ? '' : 's'}`;
+
+    $('#uploadBar').hidden = !waiting && !failed;
+    $('#uploadBarSending').hidden = !waiting;
+    $('#uploadBarFill').style.width = `${percent}%`;
+    $('#uploadBarSignIn').hidden = problem !== 'signin';
+    $('#uploadBarTitle').textContent =
+      problem === 'signin' ? `${files(waiting)} waiting. Log in again to finish.` :
+      problem === 'offline' ? `No connection. ${files(waiting)} will upload when you are back online.` :
+      `Uploading, ${files(waiting)} left (${percent}%)`;
+    $('#uploadBarFailed').hidden = !failed;
+    $('#uploadBarFailedText').textContent = `${files(failed)} did not upload.`;
+
+    if (change.items) renderPendingMedia();
+  }
+
+  function renderPendingMedia() {
+    const count = uploadStatus.items.filter(i => i.state === 'waiting' && i.updateId && i.updateId === editingUpdateId).length;
+    $('#updateMediaPending').hidden = !count;
+    $('#updateMediaPending').textContent = `${count} still uploading. You can save and close this.`;
+  }
+
+  function showUploaded(item, result) {
+    if (item.postId) {
+      showToast('Got it! We will edit you in.', 'success');
+      // Drawing the post again would clear a comment she is writing
+      if (!$('#postView').hidden && currentPost?.id === item.postId && !$('#commentText')?.value) renderPost(result);
+      return;
+    }
+    if (currentProject?.id !== item.projectId || currentPhotos.some(p => p.id === result.id)) return;
+    currentPhotos.push(result);
+    if (item.updateId && item.updateId === editingUpdateId) {
+      currentUpdateMedia.push(result);
+      renderUpdateMediaGrid();
+    }
+    updateTabCounts();
+    renderPhotoGrid();
     renderUpdatesList();
-    showUploadResult(uploadedCount, failedCount);
-  }
-
-  async function uploadMedia(file, projectId, updateId = null) {
-    const isVideo = file.type.startsWith('video/');
-    const isImage = file.type.startsWith('image/');
-    
-    let processedFile = file;
-    if (isImage) {
-      processedFile = await resizeImage(file, 1920);
-    }
-
-    const poster = isVideo ? await videoStill(file) : undefined;
-
-    const usePresigned = processedFile.size > 2 * 1024 * 1024;
-
-    if (usePresigned) {
-      return await uploadWithPresignedUrl(processedFile, projectId, updateId, poster);
-    } else {
-      return await uploadBase64(processedFile, projectId, updateId, poster);
-    }
-  }
-
-  async function uploadWithPresignedUrl(file, projectId, updateId, poster) {
-    const presignRes = await fetch('/api/photos/upload?step=presign', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        projectId,
-        filename: file.name,
-        contentType: file.type,
-        size: file.size,
-        updateId: updateId || undefined
-      })
-    });
-
-    if (!presignRes.ok) {
-      const err = await presignRes.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to get upload URL');
-    }
-
-    const { uploadUrl, pathname, contentType } = await presignRes.json();
-
-    await putFile(uploadUrl, file);
-
-    const registerRes = await fetch('/api/photos/upload?step=register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pathname,
-        contentType,
-        projectId,
-        updateId: updateId || undefined,
-        poster
-      })
-    });
-
-    if (!registerRes.ok) {
-      const err = await registerRes.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to register media');
-    }
-
-    return await registerRes.json();
-  }
-
-  function putFile(uploadUrl, file) {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      
-      xhr.upload.addEventListener('progress', (e) => {
-        if (e.lengthComputable) {
-          const progress = Math.round((e.loaded / e.total) * 100);
-          showUploadProgress(progress, file.name);
-        }
-      });
-
-      xhr.addEventListener('load', () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve();
-        } else {
-          reject(new Error(`Upload failed: ${xhr.status}`));
-        }
-      });
-
-      xhr.addEventListener('error', () => reject(new Error('Upload failed')));
-
-      xhr.open('PUT', uploadUrl);
-      xhr.setRequestHeader('Content-Type', file.type);
-      xhr.send(file);
-    });
-  }
-
-  async function uploadBase64(file, projectId, updateId, poster) {
-    const base64 = await blobToBase64(file);
-
-    const res = await fetch('/api/photos/upload', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        file: base64,
-        filename: file.name,
-        contentType: file.type,
-        projectId,
-        updateId: updateId || undefined,
-        poster
-      })
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Upload failed');
-    }
-
-    return await res.json();
-  }
-
-  function showUploadProgress(percent, filename) {
-    let container = $('#uploadProgress');
-    if (!container) {
-      container = document.createElement('div');
-      container.id = 'uploadProgress';
-      container.className = 'upload-progress-overlay';
-      container.innerHTML = `
-        <div class="upload-progress-modal">
-          <div class="upload-progress-filename"></div>
-          <div class="upload-progress-bar">
-            <div class="upload-progress-fill"></div>
-          </div>
-          <div class="upload-progress-percent">0%</div>
-        </div>
-      `;
-      document.body.appendChild(container);
-    }
-    container.querySelector('.upload-progress-filename').textContent = filename;
-    container.querySelector('.upload-progress-fill').style.width = percent + '%';
-    container.querySelector('.upload-progress-percent').textContent = percent + '%';
-    container.hidden = false;
-  }
-
-  function hideUploadProgress() {
-    const container = $('#uploadProgress');
-    if (container) container.hidden = true;
   }
 
   // One Telegram alert per batch of uploads, not one per file. It is sent in the background and
   // never shows an error, because the alert is for us, not for her.
-  function sendAlert({ projectId, updateId = null, newUpdate = false, noteChanged = false, media }) {
+  function sendAlert({ projectId, updateId = null, newUpdate = false, noteChanged = false, media = [] }) {
     fetch('/api/photos/upload?step=notify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -731,62 +666,9 @@
     updateAlert = null;
     if (!saved || !currentProject?.id) return;
     const noteChanged = !a.newUpdate && (saved.notes || '') !== a.notes;
-    if (a.newUpdate || a.media.length || noteChanged) {
-      sendAlert({ projectId: currentProject.id, updateId: a.updateId, newUpdate: a.newUpdate, noteChanged, media: a.media });
+    if (a.newUpdate || noteChanged) {
+      sendAlert({ projectId: currentProject.id, updateId: a.updateId, newUpdate: a.newUpdate, noteChanged });
     }
-  }
-
-  function showUploadResult(uploadedCount, failedCount) {
-    if (uploadedCount > 0) {
-      showToast(`${uploadedCount} file${uploadedCount > 1 ? 's' : ''} uploaded`, 'success');
-    }
-    if (failedCount > 0) {
-      showToast(`${failedCount} file${failedCount > 1 ? 's' : ''} failed to upload. Please try again.`, 'error');
-    }
-  }
-
-  async function uploadFiles(files) {
-    if (!currentProject.id) {
-      showToast('Save the project first before uploading photos', 'error');
-      return;
-    }
-
-    $('#uploadText').textContent = 'Uploading...';
-    let uploadedCount = 0;
-    let failedCount = 0;
-    const added = [];
-
-    for (const file of files) {
-      const isVideo = file.type.startsWith('video/');
-      const isImage = file.type.startsWith('image/');
-      if (!isVideo && !isImage) continue;
-
-      if (file.size > 100 * 1024 * 1024) {
-        showToast('File must be under 100MB', 'error');
-        continue;
-      }
-
-      showUploadProgress(0, file.name);
-      try {
-        const media = await uploadMedia(file, currentProject.id, null);
-        if (media) {
-          currentPhotos.push(media);
-          added.push(media);
-          uploadedCount++;
-        }
-      } catch (e) {
-        console.error('Upload error:', e);
-        failedCount++;
-      } finally {
-        hideUploadProgress();
-      }
-    }
-
-    $('#uploadText').textContent = 'Drop photos/videos here or tap to select';
-    updateTabCounts();
-    renderPhotoGrid();
-    showUploadResult(uploadedCount, failedCount);
-    if (added.length) sendAlert({ projectId: currentProject.id, media: added });
   }
 
   async function deletePhoto(photoId) {
@@ -1098,39 +980,13 @@
   }
 
   async function uploadTalk(file) {
-    const id = currentPost.id;
-    const contentType = file.type.split(';')[0] || (/\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4');
-    showUploadProgress(0, 'Sending your recording');
-    try {
-      const res = await fetch('/api/videos?step=presign-talk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contentType, size: file.size })
-      });
-      const presigned = await res.json();
-      if (!res.ok) {
-        showToast(presigned.error || 'Failed to upload', 'error');
-        return false;
-      }
-      await putFile(presigned.uploadUrl, new File([file], 'Sending your recording', { type: contentType }));
-
-      const saved = await fetch(`/api/videos?id=${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ talkPathname: presigned.pathname })
-      });
-      if (!saved.ok) throw new Error('Failed to save recording');
-      renderPost(await saved.json());
-      window.scrollTo(0, 0);
-      showToast('Got it! We will edit you in.', 'success');
-      return true;
-    } catch (e) {
-      console.error('Error uploading recording:', e);
-      showToast('The upload did not finish. Please try again.', 'error');
-      return false;
-    } finally {
-      hideUploadProgress();
+    const type = file.type.split(';')[0] || (/\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4');
+    if (file.size > 500 * 1024 * 1024) {
+      showToast('That video is over 500MB. Record in 1080p instead of 4K and try again.', 'error');
+      return;
     }
+    await uploads.add([new File([file], file.name, { type })], { postId: currentPost.id });
+    showToast('Sending your recording. You can keep using the admin.', 'success');
   }
 
   // Talking head recorder
@@ -1497,8 +1353,11 @@
         canvas.height = height;
         canvas.getContext('2d').drawImage(img, 0, 0, width, height);
 
-        canvas.toBlob(resolve, 'image/jpeg', 0.85);
+        URL.revokeObjectURL(img.src);
+        canvas.toBlob(blob => resolve(blob || file), 'image/jpeg', 0.85);
       };
+      // One photo the browser can't draw must not hold up the rest, so it goes up as it is
+      img.onerror = () => resolve(file);
       img.src = URL.createObjectURL(file);
     });
   }
@@ -1537,18 +1396,6 @@
     }
   }
 
-  function blobToBase64(blob) {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const base64 = reader.result.split(',')[1];
-        resolve(base64);
-      };
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  // Event listeners
   function initEventListeners() {
     // Logout
     $('#logoutBtn').addEventListener('click', async () => {
@@ -1560,6 +1407,13 @@
     $('#newProjectBtn').addEventListener('click', () => { location.hash = 'new'; });
 
     window.addEventListener('hashchange', route);
+
+    // Uploads
+    $('#uploadBarSignIn').addEventListener('click', checkAuth);
+    $('#uploadBarRetry').addEventListener('click', () => uploads.retryFailed());
+    $('#uploadBarRemove').addEventListener('click', () => {
+      if (confirm('Remove the files that did not upload from this list?')) uploads.removeWhere(i => i.state === 'failed');
+    });
 
     // Posts
     $('#talkInput').addEventListener('change', () => {
@@ -1579,8 +1433,8 @@
     $('#recorderRetake').addEventListener('click', readyToRecord);
     $('#recorderUse').addEventListener('click', async () => {
       const take = recording;
-      // Stays open if the upload fails, so the take isn't lost
-      if (await uploadTalk(new File([take], 'talk', { type: take.type }))) closeRecorder();
+      await uploadTalk(new File([take], 'talk', { type: take.type }));
+      closeRecorder();
     });
     $('#recorderClose').addEventListener('click', () => {
       const unsent = recording || mediaRecorder?.state === 'recording';
@@ -1688,6 +1542,7 @@
 
     initEventListeners();
     initDictation();
+    uploads.start();
     await route();
   }
 

@@ -33,7 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'POST') {
       if (req.query.step === 'presign-talk') {
-        const { contentType, size } = req.body || {};
+        const { contentType, size, pathname: resumed } = req.body || {};
         const extension = TALK_TYPES[String(contentType).split(';')[0]];
         if (!extension) {
           return res.status(400).json({ error: 'Please choose a video' });
@@ -41,9 +41,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (size > MAX_TALK_SIZE) {
           return res.status(400).json({ error: 'That video is over 500MB. Record in 1080p instead of 4K and try again.' });
         }
-        const pathname = `admin/videos/talk-${Date.now()}.${extension}`;
+        if (resumed && !String(resumed).startsWith('admin/videos/talk-')) {
+          return res.status(400).json({ error: 'Invalid pathname' });
+        }
+        const pathname = resumed || `admin/videos/talk-${Date.now()}.${extension}`;
         // Phone uploads can be slow
-        return res.status(200).json({ uploadUrl: await createUploadUrl(pathname, 60), pathname });
+        return res.status(200).json({ uploadUrl: await createUploadUrl(pathname, 60), pathname, access: await getAccessMode() });
       }
 
       if (req.query.step === 'comment') {

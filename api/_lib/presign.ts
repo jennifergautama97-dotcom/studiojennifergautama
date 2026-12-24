@@ -35,7 +35,7 @@ export async function handlePresign(req: VercelRequest, res: VercelResponse) {
   if (!requireAuth(req, res)) return;
 
   try {
-    const { projectId, filename, contentType, size, updateId } = req.body || {};
+    const { projectId, filename, contentType, size, updateId, pathname: resumed } = req.body || {};
 
     if (!projectId || !filename || !contentType) {
       return res.status(400).json({ error: 'projectId, filename, and contentType are required' });
@@ -49,10 +49,17 @@ export async function handlePresign(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'File too large. Maximum size is 100MB' });
     }
 
-    const pathname = `admin/photos/${projectId}/${Date.now()}-${filename.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+    const folder = `admin/photos/${projectId}/`;
+    if (resumed && !String(resumed).startsWith(folder)) {
+      return res.status(400).json({ error: 'Invalid pathname' });
+    }
+    // An upload that was paused carries on in the same file, with a new link
+    const pathname = resumed || `${folder}${Date.now()}-${filename.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
 
     return res.status(200).json({
-      uploadUrl: await createUploadUrl(pathname),
+      // Phone uploads can be slow
+      uploadUrl: await createUploadUrl(pathname, 60),
+      access: await getAccessMode(),
       pathname,
       projectId,
       updateId: updateId || null,
