@@ -1,10 +1,11 @@
 // Upload queue for the admin. Files are saved on the phone (IndexedDB) before they are sent, and big
 // ones go up in parts, so leaving Safari only pauses an upload. It carries on from the last finished
 // part when the admin is open again. iPhones do not let a closed web page keep uploading.
-window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone }) {
+window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone, onFailed }) {
   const PART_SIZE = 5 * 1024 * 1024; // The smallest part Vercel Blob accepts, so little is lost on a pause
   const MAX_TRIES = 5;
   const STALLED_AFTER = 60 * 1000;
+  const PREPARE_TIME = 20 * 1000;
 
   // Files that could not be saved on the phone (it is full, or private browsing). They still upload,
   // but only while this page stays open.
@@ -49,7 +50,13 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
     } catch (e) {
       console.error('Error reading saved uploads:', e);
     }
-    return [...saved, ...[...unsaved.values()].map(u => u.item)].sort((a, b) => a.addedAt - b.addedAt);
+    // A file that did not fit on the phone also has a saved note, which only counts once the page has lost the file
+    return [...saved.filter(i => !unsaved.has(i.id)), ...[...unsaved.values()].map(u => u.item)].sort((a, b) => a.addedAt - b.addedAt);
+  }
+
+  // Small files first, so photos never wait behind a long video
+  async function nextItem() {
+    return (await allItems()).filter(i => i.state === 'waiting').sort((a, b) => a.size - b.size)[0];
   }
 
   // `file` is only passed when it changed: a new file to keep, or null once it is uploaded
@@ -95,6 +102,10 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
     onChange({ items: await allItems(), ...details });
   }
 
+  function connected() {
+    return fetch('/api/auth/check', { cache: 'no-store', signal: AbortSignal.timeout?.(10 * 1000) }).then(() => true, () => false);
+  }
+
   async function api(url, body, method = 'POST') {
     let res;
     try {
@@ -117,9 +128,10 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
     return new Promise((resolve, reject) => {
       const xhr = me.xhr = new XMLHttpRequest();
       let stalled;
+      // Progress is reported in bursts that run ahead of a slow connection, so it gets longer than an API call
       const stillGoing = () => {
         clearTimeout(stalled);
-        stalled = setTimeout(() => xhr.abort(), STALLED_AFTER);
+        stalled = setTimeout(() => xhr.abort(), 3 * STALLED_AFTER);
       };
       xhr.upload.addEventListener('progress', (e) => {
         stillGoing();
@@ -196,10 +208,13 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
         parts.push({ etag, partNumber });
         item.tries = 0;
         await save(item);
+        // Smaller files added meanwhile go first. This one carries on from here afterwards.
+        if (start + PART_SIZE < file.size && (await nextItem())?.id !== item.id) return false;
       }
       item.sent = true;
       await save(item);
       await send(me, 'POST', url, { ...partHeaders, 'x-mpu-action': 'complete', 'content-type': 'application/json' }, JSON.stringify(parts));
+      return true;
     } catch (e) {
       // Storage no longer knows this upload, so the next try starts it again
       if (e.status === 400 || e.status === 404) item.multipart = null;
@@ -209,13 +224,25 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
 
   async function upload(me, item) {
     let file = await savedFile(item);
-    if (!file) throw new UploadError('This file is no longer on the phone', 410);
+    // A saved file the phone has lost still gives its size, but it reads as nothing and would upload as an empty file
+    const end = await file?.slice(-1).arrayBuffer().catch(() => null);
+    if (!end?.byteLength) throw new UploadError('This file is no longer on the phone', 410);
 
     if (!item.prepared) {
-      const { blob, poster } = await prepare(file, item);
-      file = blob;
+      // Resizing can hang, or reload the page on a huge photo, and one file must not hold up the rest.
+      // So it gets one go and a time limit, and after that the file is sent as it is.
+      const tried = item.preparing;
+      item.preparing = true;
+      await save(item);
+      const { blob = file, poster } = tried ? {} : await Promise.race([
+        prepare(file, item),
+        new Promise(resolve => setTimeout(resolve, PREPARE_TIME, {}))
+      ]);
       Object.assign(item, { prepared: true, poster, size: blob.size, type: blob.type || item.type });
-      await save(item, blob);
+      // Only a resized photo is saved again. Saving a file over itself loses it once Safari has been
+      // closed in between, and it then fails to send for good (WebKitBlobResource error).
+      await save(item, blob === file ? undefined : blob);
+      file = blob;
     }
 
     const onProgress = loaded => {
@@ -238,7 +265,7 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
       await save(item);
 
       if (file.size > PART_SIZE && !item.whole) {
-        await sendInParts(me, item, file, presigned, onProgress);
+        if (!(await sendInParts(me, item, file, presigned, onProgress))) return;
       } else {
         item.sent = true;
         await save(item);
@@ -273,10 +300,16 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
     while (!me.stopped) {
       me.again = false;
       await finishBatches();
-      const item = (await allItems()).find(i => i.state === 'waiting');
-      if (!item) return;
+      const item = await nextItem();
+      if (!item) {
+        const failed = (await allItems()).filter(i => i.state === 'failed' && !i.reported);
+        if (failed.length) onFailed(failed);
+        for (const i of failed) await save({ ...i, reported: true }).catch(() => {});
+        return;
+      }
 
       me.itemId = item.id;
+      me.left = false;
       await report({ percent: 0, problem: null });
       try {
         await upload(me, item);
@@ -290,17 +323,21 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
           await report({ problem: 'signin' });
           return;
         }
-        // Losing the connection is not the file's fault, so that is retried for as long as it takes
-        if (e.status !== 0) item.tries = (item.tries || 0) + 1;
+        // Losing the connection or leaving Safari is not the file's fault, so that is retried for as long
+        // as it takes. A file that gets no answer while the connection works is the one at fault.
+        const offline = e.status === 0 && (me.left || !(await connected()));
+        if (!offline) item.tries = (item.tries || 0) + 1;
         if (item.tries >= MAX_TRIES || e.status === 410) {
           item.state = 'failed';
           item.tries = 0;
+          item.reported = false;
+          item.error = e.status === 0 ? 'The connection kept dropping' : e.message;
         }
         await save(item).catch(() => {});
         if (item.state === 'failed') continue;
 
         failures++;
-        await report({ problem: e.status === 0 ? 'offline' : null });
+        await report({ problem: offline ? 'offline' : null });
         await new Promise(resolve => {
           me.wake = resolve;
           setTimeout(resolve, Math.min(30, 2 ** failures) * 1000);
@@ -316,8 +353,10 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
     try {
       screenLock = await navigator.wakeLock?.request('screen');
       if (!running) screenLock?.release();
+      onChange({ screenLocks: false });
     } catch (e) {
-      // Not allowed in low power mode
+      // Not allowed in low power mode. The phone will lock itself, which pauses the page.
+      onChange({ screenLocks: document.visibilityState === 'visible' });
     }
   }
 
@@ -350,6 +389,7 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') start();
+    else if (running) running.left = true;
   });
   window.addEventListener('online', () => {
     if (document.visibilityState === 'visible') start();
@@ -377,7 +417,14 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
           });
         } catch (e) {
           console.error('Error saving upload on this device:', e);
+          item.unsaved = true;
           unsaved.set(item.id, { item, file });
+          // The note is what tells her, if the page is closed before the file is sent
+          await storage('readwrite', items => items.put({
+            ...item,
+            state: 'failed',
+            error: 'The phone was too full to keep it and the page was closed before it was sent. Add it again.'
+          })).catch(() => {});
         }
       }
       await report();
@@ -393,7 +440,7 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
 
     async retryFailed() {
       for (const item of (await allItems()).filter(i => i.state === 'failed')) {
-        await save({ ...item, state: 'waiting' });
+        await save({ ...item, state: 'waiting', error: null });
       }
       start();
     }

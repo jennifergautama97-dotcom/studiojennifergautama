@@ -33,7 +33,16 @@ export async function handleNotify(req: VercelRequest, res: VercelResponse) {
   }
   if (!requireAuth(req, res)) return;
 
-  const { projectId, updateId, newUpdate, noteChanged, photos, videos } = req.body || {};
+  const { projectId, updateId, newUpdate, noteChanged, photos, videos, failed } = req.body || {};
+  // Files that did not upload. Only the kind, size and reason are sent on, and anything in the reason
+  // that looks like a file name or a path is taken out.
+  if (Array.isArray(failed) && failed.length) {
+    const lines = failed.slice(0, 10).map(f =>
+      `${f?.kind === 'video' ? 'video' : 'photo'}, ${Math.round(Number(f?.size) / 1024 / 1024) || 0} MB: ` +
+      String(f?.error || 'failed').replace(/\S*[/\\]\S*|\S+\.\w{2,5}(?!\w)/g, '[file]').slice(0, 120));
+    await notify(req, `${many(failed.length, 'upload')} failed\n${lines.join('\n')}`);
+    return res.status(200).json({ success: true });
+  }
   if (typeof projectId !== 'string') {
     return res.status(400).json({ error: 'projectId is required' });
   }
