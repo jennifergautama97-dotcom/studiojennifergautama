@@ -8,6 +8,7 @@
   let currentPhotos = [];
   let currentUpdates = [];
   let editingPhotoId = null;
+  let viewer = null;
   let editingUpdateId = null;
   let currentUpdateMedia = [];
   let creatingUpdate = false;
@@ -323,6 +324,10 @@
     `).join('');
 
     // Add event listeners
+    container.querySelectorAll('.photo-item').forEach((item, i) => {
+      item.addEventListener('click', () => openViewer(generalPhotos, i));
+    });
+
     $$('.edit-photo').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -377,6 +382,12 @@
 
     $$('.update-card').forEach(card => {
       card.addEventListener('click', () => openUpdateModal(card.dataset.id));
+      card.querySelectorAll('.update-media-thumb').forEach((el, i) => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openViewer(currentPhotos.filter(p => p.updateId === card.dataset.id), i);
+        });
+      });
     });
   }
 
@@ -424,8 +435,8 @@
       </div>
     `).join('');
 
-    container.querySelectorAll('.media-item').forEach(item => {
-      item.addEventListener('click', () => openPhotoModal(item.dataset.id));
+    container.querySelectorAll('.media-item').forEach((item, i) => {
+      item.addEventListener('click', () => openViewer(currentUpdateMedia, i));
     });
 
     container.querySelectorAll('.media-action-btn.delete').forEach(btn => {
@@ -719,6 +730,36 @@
       console.error('Error deleting photo:', e);
       showToast('Failed to delete photo', 'error');
     }
+  }
+
+  // Full-screen viewer: the list it was opened from, and where in it we are
+  function openViewer(items, index) {
+    viewer = { items, index };
+    showViewerItem();
+    showModal('viewerModal');
+  }
+
+  function showViewerItem() {
+    const { items, index } = viewer, media = items[index], isVideo = media.mediaType === 'video';
+    const img = $('#viewerImg'), video = $('#viewerVideo');
+    video.pause();
+    img.hidden = isVideo;
+    video.hidden = !isVideo;
+    // Emptied first, so the last photo doesn't linger while the next one loads
+    img.removeAttribute('src');
+    video.removeAttribute('src');
+    video.poster = media.posterUrl || '';
+    (isVideo ? video : img).src = media.url;
+    if (!isVideo) video.load();
+    $('#viewerCount').textContent = `${index + 1} / ${items.length}`;
+    $('#viewerPrev').hidden = index === 0;
+    $('#viewerNext').hidden = index === items.length - 1;
+  }
+
+  function stepViewer(step) {
+    if (!viewer.items[viewer.index + step]) return;
+    viewer.index += step;
+    showViewerItem();
   }
 
   function openPhotoModal(photoId) {
@@ -1514,6 +1555,33 @@
       if (fileInput.files.length) uploadFiles(Array.from(fileInput.files));
       // Clear so the same file can be picked again after a failure
       fileInput.value = '';
+    });
+
+    // Photo viewer
+    $('#closeViewer').addEventListener('click', () => hideModal('viewerModal'));
+    $('#viewerPrev').addEventListener('click', () => stepViewer(-1));
+    $('#viewerNext').addEventListener('click', () => stepViewer(1));
+    $('#viewerEdit').addEventListener('click', () => {
+      hideModal('viewerModal');
+      openPhotoModal(viewer.items[viewer.index].id);
+    });
+    document.addEventListener('keydown', (e) => {
+      if ($('#viewerModal').hidden) return;
+      if (e.key === 'Escape') hideModal('viewerModal');
+      if (e.key === 'ArrowLeft') stepViewer(-1);
+      if (e.key === 'ArrowRight') stepViewer(1);
+    });
+    let swipeFrom = null;
+    $('#viewerModal').addEventListener('touchstart', (e) => {
+      // One finger on an unzoomed photo swipes. Two fingers pinch, one finger moves a zoomed photo, and a video has its own slider
+      const swipes = e.touches.length === 1 && e.target.id !== 'viewerVideo' && (window.visualViewport?.scale || 1) < 1.05;
+      swipeFrom = swipes ? e.touches[0].clientX : null;
+    }, { passive: true });
+    $('#viewerModal').addEventListener('touchend', (e) => {
+      if (swipeFrom === null) return;
+      const moved = e.changedTouches[0].clientX - swipeFrom;
+      swipeFrom = null;
+      if (Math.abs(moved) > 50) stepViewer(moved < 0 ? 1 : -1);
     });
 
     // Photo modal
