@@ -295,6 +295,17 @@
     </div>
   </div>
 
+  <!-- Full-screen photo viewer -->
+  <div id="viewerModal" class="modal-overlay viewer" role="dialog" aria-label="Photo viewer" hidden>
+    <img id="viewerImg" alt="">
+    <video id="viewerVideo" controls playsinline preload="none"></video>
+    <span id="viewerCount" class="viewer-count"></span>
+    <button type="button" class="viewer-btn viewer-close" id="closeViewer" aria-label="Close">&times;</button>
+    <button type="button" class="viewer-btn viewer-prev" id="viewerPrev" aria-label="Previous">&#8249;</button>
+    <button type="button" class="viewer-btn viewer-next" id="viewerNext" aria-label="Next">&#8250;</button>
+    <button type="button" class="btn btn-secondary viewer-edit" id="viewerEdit">Edit details</button>
+  </div>
+
   <!-- Update modal -->
   <div id="updateModal" class="modal-overlay" hidden>
     <div class="modal modal-lg">
