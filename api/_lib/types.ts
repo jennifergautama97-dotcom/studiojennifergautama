@@ -59,6 +59,19 @@ export interface ProjectListItem extends Project {
 }
 
 // A note from Jennifer on a post, for the next version or the next video
+// A reel by someone else that did well, whose format the post follows. Without its own `url`, the post's
+// first video is this reel and nothing has been made for her yet, so it is never offered to post
+export interface PostExample {
+  link: string;
+  by: string;
+  stats: { value: string; label: string }[];
+  why: string[];
+  url?: string;
+  pathname?: string;
+  posterUrl?: string;
+  posterPathname?: string;
+}
+
 export interface PostComment {
   id: string;
   text: string;
@@ -84,8 +97,13 @@ export interface Video {
   updateIds: string[];
   // What Jennifer says, with the second each line starts at in the story video
   script?: { at: number; say: string }[];
-  // Set when the first video is someone else's reel to copy the format of, so it is never offered to post
-  exampleUrl?: string;
+  example?: PostExample;
+  // An honest word on what we have made so far, and what she films for it
+  soFar?: string;
+  film?: string[];
+  // What she says to the camera instead, when the clip cannot be filmed any more
+  backup?: string[];
+  onHold?: boolean;
   posterUrl?: string;
   posterPathname?: string;
   talk?: VideoFile;

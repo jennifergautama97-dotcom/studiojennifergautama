@@ -848,9 +848,11 @@
   }
 
   function renderPosts(posts) {
+    const waiting = posts.filter(v => ['ready', 'record'].includes(postStage(v)));
     const groups = [
-      ['Your turn', posts.filter(v => ['ready', 'record'].includes(postStage(v))).sort((a, b) => (postStage(b) === 'ready') - (postStage(a) === 'ready'))],
+      ['Your turn', waiting.filter(v => !v.onHold).sort((a, b) => (postStage(b) === 'ready') - (postStage(a) === 'ready'))],
       ['We are editing these', posts.filter(v => postStage(v) === 'editing')],
+      ['On hold', waiting.filter(v => v.onHold)],
       ['Posted', posts.filter(v => postStage(v) === 'posted')]
     ].filter(([, list]) => list.length);
 
@@ -861,7 +863,7 @@
           ${v.posterUrl ? `<img class="post-thumb" src="${v.posterUrl}" alt="" loading="lazy">` : '<div class="post-thumb"></div>'}
           <div class="post-row-text">
             <div class="project-name">${escapeHtml(v.title)}</div>
-            <span class="badge stage-${postStage(v)}">${stages[postStage(v)].label}</span>
+            <span class="badge stage-${postStage(v)}">${waiting.includes(v) && v.onHold ? 'Nothing to do' : v.example && !v.script?.length && postStage(v) === 'record' ? 'Film one clip' : stages[postStage(v)].label}</span>
           </div>
           <span class="post-arrow" aria-hidden="true">›</span>
         </a>
@@ -923,14 +925,24 @@
       <div class="video-caption">${escapeHtml(post.caption)}</div>
       <label class="video-posted"><input type="checkbox" ${post.posted ? 'checked' : ''}> I have posted this</label>
       <p class="form-hint">${removalNote(post)}</p>`;
-    const exampleLink = post.exampleUrl ? `
-      <a class="btn btn-secondary btn-block mt-4" href="${escapeHtml(post.exampleUrl)}" target="_blank" rel="noopener">Open in Instagram</a>` : '';
-    const storyVideo = `
+    const { example } = post;
+    // Until we have made something for her, the post's first video is the example itself
+    const ownVideo = !example || !!example.url;
+    const exampleCard = example ? `
+      <div class="card">
+        <h2 class="card-title">${post.onHold ? '' : '1. '}The example that works</h2>
+        ${videoTag(example.url || post.url, example.posterUrl || post.posterUrl)}
+        <p class="example-by">${escapeHtml(example.by)}</p>
+        <dl class="stats">${example.stats.map(s => `<div><dd>${escapeHtml(s.value)}</dd><dt>${escapeHtml(s.label)}</dt></div>`).join('')}</dl>
+        <h3>Why it works</h3>
+        <ol class="tips">${example.why.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ol>
+        <a class="btn btn-secondary btn-block mt-4" href="${escapeHtml(example.link)}" target="_blank" rel="noopener">Open in Instagram</a>
+      </div>` : '';
+    const storyVideo = ownVideo ? `
       <details class="card mt-4">
-        <summary class="card-title">${post.exampleUrl ? 'The reel to copy' : 'The first video, without you'}</summary>
+        <summary class="card-title">The first video, without you</summary>
         ${videoTag(post.url, post.posterUrl)}
-        ${exampleLink}
-      </details>`;
+      </details>` : '';
 
     let body;
     if (!post.url) {
@@ -956,19 +968,47 @@
       body = `
         <div class="card">
           <h2 class="card-title">We have your recording</h2>
-          <p class="mb-4">We are putting you into the video and adding subtitles. It will show up here when it is ready.</p>
+          <p class="mb-4">We are finishing the video now. It will show up here when it is ready.</p>
           ${videoTag(post.talk.url)}
           <details>
             <summary class="form-hint">Not happy with it?</summary>
             <div class="mt-4">${recordButtons('Record again', false)}</div>
           </details>
         </div>${script}${storyVideo}`;
+    } else if (example && post.onHold) {
+      body = exampleCard;
+    } else if (example) {
+      body = `
+        ${exampleCard}
+        <div class="card mt-4">
+          <h2 class="card-title">2. Your video so far</h2>
+          <p>${escapeHtml(post.soFar || '')}</p>
+          ${ownVideo ? `<div class="mt-4">${videoTag(post.url, post.posterUrl)}</div>` : ''}
+        </div>
+        <div class="card mt-4">
+          <h2 class="card-title">3. Your part</h2>
+          <h3>Film</h3>
+          <ol class="tips">${(post.film || []).map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ol>
+          <h3>Say</h3>
+          ${post.script?.length
+            ? `<div class="script">${post.script.map(l => `<p>${escapeHtml(l.say)}</p>`).join('')}</div><p class="form-hint mb-4">Your own words are fine. Change anything that is not true.</p>${recordButtons('Record now', true)}`
+            : '<p class="mb-4">Nothing. There is no talking in this one.</p><button type="button" class="btn btn-primary btn-block" data-do="upload">Upload your clip</button>'}
+          <p class="form-hint mt-4">Then you are done. We finish the video, and it shows up here for you to post.</p>
+        </div>
+        ${post.backup?.length ? `
+          <details class="card mt-4">
+            <summary class="card-title">Can't film this? Just talk</summary>
+            <p class="mb-4">Talk to the camera instead. We cover it with the clips and photos we already have.</p>
+            <div class="script">${post.backup.map(say => `<p>${escapeHtml(say)}</p>`).join('')}</div>
+            <p class="form-hint mb-4">Your own words are fine. Change anything that is not true.</p>
+            <button type="button" class="btn btn-primary btn-block" data-do="record-backup">Record now</button>
+            <button type="button" class="btn btn-secondary btn-block" data-do="upload">Upload a video from your phone</button>
+          </details>` : ''}`;
     } else {
       body = `
         <div class="card">
-          <h2 class="card-title">1. ${post.exampleUrl ? 'Watch the reel to copy' : 'Watch the video'}</h2>
+          <h2 class="card-title">1. Watch the video</h2>
           ${videoTag(post.url, post.posterUrl)}
-          ${exampleLink}
         </div>
         ${script}
         <div class="card mt-4">
@@ -981,16 +1021,17 @@
           </ul>
           ${recordButtons('Record now', true)}
         </div>
-        ${post.exampleUrl ? '' : `
-          <details class="card mt-4">
-            <summary class="card-title">Post it without you</summary>
-            ${saveAndPost('Save this video')}
-          </details>`}`;
+        <details class="card mt-4">
+          <summary class="card-title">Post it without you</summary>
+          ${saveAndPost('Save this video')}
+        </details>`;
     }
+    if (post.onHold) body = `<div class="card mb-4"><h2 class="card-title">On hold</h2><p>${escapeHtml(post.soFar || '')}</p></div>${body}`;
     $('#postBody').innerHTML = body + commentsCard(post);
 
     const on = (name, run) => $$(`#postBody [data-do="${name}"]`).forEach(btn => btn.addEventListener('click', () => run(btn)));
-    on('record', openRecorder);
+    on('record', () => openRecorder(post.script?.map(l => l.say)));
+    on('record-backup', () => openRecorder(post.backup));
     on('upload', () => $('#talkInput').click());
     on('caption', () => copyCaption(post.caption));
     on('save', btn => saveFile(post, btn));
@@ -1075,7 +1116,7 @@
   let recording = null;
   let lineTimer = null;
 
-  async function openRecorder() {
+  async function openRecorder(lines = []) {
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
       showToast('This browser cannot record. Use your camera app, then tap Upload.', 'error');
       return;
@@ -1091,7 +1132,7 @@
       return;
     }
     $('#recorderPreview').srcObject = camera;
-    $('#recorderScript').innerHTML = (currentPost.script || []).map(l => `<p>${escapeHtml(l.say)}</p>`).join('');
+    $('#recorderScript').innerHTML = lines.map(say => `<p>${escapeHtml(say)}</p>`).join('');
     $('#recorder').hidden = false;
     document.body.style.overflow = 'hidden';
     readyToRecord();

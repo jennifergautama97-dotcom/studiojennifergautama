@@ -1188,6 +1188,13 @@ details[open] .collapse-icon {
 .comment { padding: 10px 12px; margin-bottom: 10px; background: var(--bg); border-radius: var(--radius-sm); }
 .comment p { font-size: 15px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; margin-bottom: 4px; }
 
+#postBody h3 { margin: 16px 0 6px; font-size: 15px; font-weight: 600; }
+.example-by { margin: 12px 0 0; text-align: center; color: var(--ink-soft); }
+.stats { display: flex; margin: 12px 0; padding: 12px 0; background: var(--bg); border-radius: var(--radius-sm); text-align: center; }
+.stats div { flex: 1; display: flex; flex-direction: column; }
+.stats dd { margin: 0; font-size: 24px; font-weight: 600; }
+.stats dt { font-size: 13px; color: var(--ink-soft); }
+
 .script p { font-size: 17px; line-height: 1.45; margin-bottom: 12px; }
 .tips { margin: 0 0 8px 18px; font-size: 14px; line-height: 1.7; }
 

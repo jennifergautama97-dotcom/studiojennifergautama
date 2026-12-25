@@ -604,7 +604,7 @@ function isFileExpired(video: Video): boolean {
 }
 
 function videoFiles(video: Video): string[] {
-  return [video.pathname, video.talk?.pathname, video.final?.pathname].filter((p): p is string => !!p);
+  return [video.pathname, video.talk?.pathname, video.final?.pathname, video.example?.pathname, video.example?.posterPathname].filter((p): p is string => !!p);
 }
 
 // Runs whenever videos are listed, so it needs no scheduled job
@@ -617,6 +617,7 @@ async function removeExpiredFiles(): Promise<void> {
       video.url = '';
       delete video.talk;
       delete video.final;
+      delete video.example;
     }
     return videos.length ? pathnames : null;
   });
@@ -675,7 +676,7 @@ export async function setVideoFile(
   id: string,
   part: 'story' | 'talk' | 'final',
   file: Omit<VideoFile, 'addedAt'> | null,
-  details: Partial<Pick<Video, 'title' | 'caption' | 'projectIds' | 'updateIds' | 'script' | 'exampleUrl' | 'posterUrl' | 'posterPathname'>> = {}
+  details: Partial<Pick<Video, 'title' | 'caption' | 'projectIds' | 'updateIds' | 'script' | 'example' | 'soFar' | 'film' | 'backup' | 'onHold' | 'posterUrl' | 'posterPathname'>> = {}
 ): Promise<Video | null> {
   let replaced: (string | undefined)[] = [];
   const video = await changeAdminData(data => {
@@ -694,7 +695,12 @@ export async function setVideoFile(
       if (file) video[part] = { ...file, addedAt: now };
       else delete video[part];
     }
-    Object.assign(video, withoutUndefined(details), { updatedAt: now });
+    const example = details.example && { ...video.example, ...details.example };
+    if (example) {
+      if (example.pathname !== video.example?.pathname) replaced.push(video.example?.pathname);
+      if (example.posterPathname !== video.example?.posterPathname) replaced.push(video.example?.posterPathname);
+    }
+    Object.assign(video, withoutUndefined({ ...details, example }), { updatedAt: now });
     return video;
   });
   const unused = replaced.filter((p): p is string => !!p && p !== file?.pathname);
