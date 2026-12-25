@@ -72,7 +72,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ uploadUrl: await createUploadUrl(pathname), pathname });
       }
 
-      const { pathname, title, caption, projectIds, updateIds, script, poster } = req.body || {};
+      const { pathname, title, caption, projectIds, updateIds, script, exampleUrl, poster } = req.body || {};
       if (!pathname?.startsWith('admin/videos/') || !title) {
         return res.status(400).json({ error: 'pathname and title are required' });
       }
@@ -85,6 +85,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         projectIds: projectIds || [],
         updateIds: updateIds || [],
         script,
+        exampleUrl,
         posted: false,
       });
       return res.status(200).json(video);
@@ -96,7 +97,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'PUT') {
-      const { posted, talkPathname, finalPathname, pathname, title, caption, projectIds, updateIds, script, poster } = req.body || {};
+      const { posted, talkPathname, finalPathname, pathname, title, caption, projectIds, updateIds, script, exampleUrl, poster } = req.body || {};
       let video;
 
       if (talkPathname !== undefined) {
@@ -117,7 +118,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(400).json({ error: 'Invalid pathname' });
         }
         video = await setVideoFile(id, finalPathname ? 'final' : 'story', sent ? await uploadedFile(sent) : null, {
-          title, caption, projectIds, updateIds, script, ...(await uploadPoster(poster, 'posts')),
+          title, caption, projectIds, updateIds, script, exampleUrl, ...(await uploadPoster(poster, 'posts')),
         });
       }
 

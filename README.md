@@ -110,7 +110,7 @@ Media URLs under `/api/photos/file/` need the same `Authorization` header.
 
 1. `POST ?step=presign` returns `{ uploadUrl, pathname }`
 2. `PUT` the MP4 to `uploadUrl` with `Content-Type: video/mp4`
-3. `POST` with `{ pathname, title, caption, projectIds, updateIds, script, poster }` creates the post. `script` is `[{ at, say }]` and `poster` is a base64 JPEG
+3. `POST` with `{ pathname, title, caption, projectIds, updateIds, script, poster }` creates the post. `script` is `[{ at, say }]` and `poster` is a base64 JPEG. If the video is someone else's reel to copy the format of, `exampleUrl` is its Instagram link: the post then links to it and never offers that video to save and post
 4. When `talk` appears on the post, Jennifer has recorded herself. Download it from `talk.url`
 5. `PUT ?id=...` with `{ finalPathname }` adds the final edit. The same call with `pathname` replaces the first video, and without either it only updates the details
 
