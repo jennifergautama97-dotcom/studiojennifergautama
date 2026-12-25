@@ -1,10 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { head } from '@vercel/blob';
 import { isAuthenticated, verifyContentApiToken, checkAdminPasswordConfigured, requireBlobConfigured, requireEnvVar, handleBlobError } from '../_lib/auth';
-import { getVideos, createVideo, updateVideo, addVideoComment, setVideoFile, deleteVideo, uploadPoster, getAccessMode } from '../_lib/blob';
+import { getVideos, createVideo, updateVideo, addVideoComment, addClip, setVideoFile, deleteVideo, uploadPoster, getAccessMode } from '../_lib/blob';
 import { createUploadUrl } from '../_lib/presign';
 import { notify } from '../_lib/notify';
-import type { PostExample } from '../_lib/types';
+import type { PostExample, PostShot } from '../_lib/types';
 
 const MAX_COMMENT_LENGTH = 2000;
 const MAX_TALK_SIZE = 500 * 1024 * 1024;
@@ -19,6 +19,10 @@ async function withExampleFiles(example?: PostExample & { poster?: string }): Pr
   if (!example) return undefined;
   const { poster, pathname, ...text } = example;
   return { ...text, ...(pathname ? await uploadedFile(pathname) : {}), ...(await uploadPoster(poster, 'posts')) };
+}
+
+async function withShotPictures(shots?: (PostShot & { poster?: string })[]): Promise<PostShot[] | undefined> {
+  return shots && Promise.all(shots.map(async ({ poster, ...shot }) => ({ ...shot, ...(await uploadPoster(poster, 'posts')) })));
 }
 
 // Story and final videos are made outside the admin and sent in with the content token. Jennifer sees
@@ -79,7 +83,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ uploadUrl: await createUploadUrl(pathname), pathname });
       }
 
-      const { pathname, title, caption, projectIds, updateIds, script, example, soFar, film, backup, onHold, poster } = req.body || {};
+      const { pathname, title, caption, projectIds, updateIds, script, example, soFar, film, shots, check, backup, onHold, poster } = req.body || {};
       if (!pathname?.startsWith('admin/videos/') || !title || (example?.pathname && !String(example.pathname).startsWith('admin/videos/'))) {
         return res.status(400).json({ error: 'pathname and title are required' });
       }
@@ -95,6 +99,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         example: await withExampleFiles(example),
         soFar,
         film,
+        shots: await withShotPictures(shots),
+        check,
         backup,
         onHold,
         posted: false,
@@ -108,7 +114,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'PUT') {
-      const { posted, talkPathname, finalPathname, pathname, title, caption, projectIds, updateIds, script, example, soFar, film, backup, onHold, poster } = req.body || {};
+      const { posted, talkPathname, clipPathname, finalPathname, pathname, title, caption, projectIds, updateIds, script, example, soFar, film, shots, check, backup, onHold, poster } = req.body || {};
       let video;
 
       if (talkPathname !== undefined) {
@@ -118,6 +124,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         video = await setVideoFile(id, 'talk', talkPathname && await uploadedFile(talkPathname));
         // The content token is the laptop tools, so only her own uploads send an alert
         if (video && talkPathname && !hasToken) await notify(req, `Talking head uploaded for "${video.title}". Ready for the final edit.`, `/admin/#post-${id}`);
+      } else if (clipPathname !== undefined) {
+        if (!String(clipPathname).startsWith('admin/videos/talk-')) {
+          return res.status(400).json({ error: 'Invalid clip' });
+        }
+        video = await addClip(id, await uploadedFile(clipPathname));
+        // Clips arrive together, so only the first one sends an alert
+        if (video?.clips?.length === 1 && !hasToken) await notify(req, `First clip uploaded for "${video.title}". More may follow.`, `/admin/#post-${id}`);
       } else if (posted !== undefined) {
         video = await updateVideo(id, { posted });
       } else {
@@ -129,7 +142,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(400).json({ error: 'Invalid pathname' });
         }
         video = await setVideoFile(id, finalPathname ? 'final' : 'story', sent ? await uploadedFile(sent) : null, {
-          title, caption, projectIds, updateIds, script, soFar, film, backup, onHold,
+          title, caption, projectIds, updateIds, script, soFar, film, check, backup, onHold,
+          shots: await withShotPictures(shots),
           example: await withExampleFiles(example), ...(await uploadPoster(poster, 'posts')),
         });
       }

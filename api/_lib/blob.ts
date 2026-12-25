@@ -604,7 +604,8 @@ function isFileExpired(video: Video): boolean {
 }
 
 function videoFiles(video: Video): string[] {
-  return [video.pathname, video.talk?.pathname, video.final?.pathname, video.example?.pathname, video.example?.posterPathname].filter((p): p is string => !!p);
+  return [video.pathname, video.talk?.pathname, video.final?.pathname, video.example?.pathname, video.example?.posterPathname,
+    ...(video.clips || []).map(c => c.pathname), ...(video.shots || []).map(s => s.posterPathname)].filter((p): p is string => !!p);
 }
 
 // Runs whenever videos are listed, so it needs no scheduled job
@@ -618,6 +619,8 @@ async function removeExpiredFiles(): Promise<void> {
       delete video.talk;
       delete video.final;
       delete video.example;
+      delete video.clips;
+      delete video.shots;
     }
     return videos.length ? pathnames : null;
   });
@@ -676,7 +679,7 @@ export async function setVideoFile(
   id: string,
   part: 'story' | 'talk' | 'final',
   file: Omit<VideoFile, 'addedAt'> | null,
-  details: Partial<Pick<Video, 'title' | 'caption' | 'projectIds' | 'updateIds' | 'script' | 'example' | 'soFar' | 'film' | 'backup' | 'onHold' | 'posterUrl' | 'posterPathname'>> = {}
+  details: Partial<Pick<Video, 'title' | 'caption' | 'projectIds' | 'updateIds' | 'script' | 'example' | 'soFar' | 'film' | 'shots' | 'check' | 'backup' | 'onHold' | 'posterUrl' | 'posterPathname'>> = {}
 ): Promise<Video | null> {
   let replaced: (string | undefined)[] = [];
   const video = await changeAdminData(data => {
@@ -700,6 +703,7 @@ export async function setVideoFile(
       if (example.pathname !== video.example?.pathname) replaced.push(video.example?.pathname);
       if (example.posterPathname !== video.example?.posterPathname) replaced.push(video.example?.posterPathname);
     }
+    if (details.shots) replaced.push(...(video.shots || []).map(s => s.posterPathname));
     Object.assign(video, withoutUndefined({ ...details, example }), { updatedAt: now });
     return video;
   });
@@ -712,6 +716,19 @@ export async function setVideoFile(
     }
   }
   return video;
+}
+
+// Safe to repeat for the same file, because an upload that loses its answer is sent again
+export async function addClip(id: string, file: Omit<VideoFile, 'addedAt'>): Promise<Video | null> {
+  return changeAdminData(data => {
+    const video = data.videos.find(v => v.id === id);
+    if (!video || !video.url) return null;
+    const now = new Date().toISOString();
+    const clips = (video.clips ??= []);
+    if (!clips.some(c => c.pathname === file.pathname)) clips.push({ ...file, addedAt: now });
+    video.updatedAt = now;
+    return video;
+  });
 }
 
 export async function addVideoComment(id: string, text: string): Promise<Video | null> {
