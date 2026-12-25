@@ -167,7 +167,7 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
   // Safe to repeat: the server keeps one entry per file
   function register(item) {
     return item.postId
-      ? api(`/api/videos?id=${item.postId}`, { talkPathname: item.pathname }, 'PUT')
+      ? api(`/api/videos?id=${item.postId}`, { [item.clip ? 'clipPathname' : 'talkPathname']: item.pathname }, 'PUT')
       : api('/api/photos/upload?step=register', {
         pathname: item.pathname,
         contentType: item.type,
@@ -398,7 +398,8 @@ window.createUploadQueue = function({ prepare, onChange, onUploaded, onBatchDone
   return {
     start,
 
-    // `target` is { projectId, updateId } for photos and videos, or { postId } for a talking head
+    // `target` is { projectId, updateId } for photos and videos, { postId } for a talking head,
+    // or { postId, clip: true } for a clip filmed for the post
     async add(files, target) {
       for (const file of files) {
         const item = {

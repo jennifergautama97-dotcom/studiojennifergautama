@@ -659,7 +659,7 @@
 
   function showUploaded(item, result) {
     if (item.postId) {
-      showToast('Got it! We will edit you in.', 'success');
+      showToast(item.clip ? 'Clip uploaded' : 'Got it! We will edit you in.', 'success');
       // Drawing the post again would clear a comment she is writing
       if (!$('#postView').hidden && currentPost?.id === item.postId && !$('#commentText')?.value) renderPost(result);
       return;
@@ -816,6 +816,7 @@
 
   // Posts
   let currentPost = null;
+  let choosingClips = false;
 
   const stages = {
     record: { label: 'Record yourself', step: 2 },
@@ -827,8 +828,10 @@
   function postStage(v) {
     if (v.posted) return 'posted';
     // A new recording after the final video means it has to be edited again
-    if (v.final && (!v.talk || v.final.addedAt > v.talk.addedAt)) return 'ready';
-    return v.talk ? 'editing' : 'record';
+    const sent = [v.talk, ...(v.clips || [])].filter(Boolean);
+    if (v.final && sent.every(file => v.final.addedAt > file.addedAt)) return 'ready';
+    // With clips to film, it stays her turn until there is one for every angle
+    return v.talk || (v.clips?.length && v.clips.length >= (v.shots?.length || 0)) ? 'editing' : 'record';
   }
 
   async function fetchPosts() {
@@ -863,7 +866,7 @@
           ${v.posterUrl ? `<img class="post-thumb" src="${v.posterUrl}" alt="" loading="lazy">` : '<div class="post-thumb"></div>'}
           <div class="post-row-text">
             <div class="project-name">${escapeHtml(v.title)}</div>
-            <span class="badge stage-${postStage(v)}">${waiting.includes(v) && v.onHold ? 'Nothing to do' : v.example && !v.script?.length && postStage(v) === 'record' ? 'Film one clip' : stages[postStage(v)].label}</span>
+            <span class="badge stage-${postStage(v)}">${waiting.includes(v) && v.onHold ? 'Nothing to do' : v.example && !v.script?.length && postStage(v) === 'record' ? (v.shots ? `Film ${v.shots.length} angles` : 'Film one clip') : stages[postStage(v)].label}</span>
           </div>
           <span class="post-arrow" aria-hidden="true">›</span>
         </a>
@@ -944,6 +947,11 @@
         ${videoTag(post.url, post.posterUrl)}
       </details>` : '';
 
+    const clipCount = post.clips?.length || 0;
+    const clipsIn = `We have ${clipCount} clip${clipCount === 1 ? '' : 's'} from you.`;
+    const uploadClips = `<button type="button" class="btn btn-primary btn-block" data-do="upload-clips">${clipCount ? 'Add more clips' : 'Upload your clips'}</button>
+      <p class="form-hint">You can choose them all at once.</p>`;
+
     let body;
     if (!post.url) {
       body = `
@@ -964,6 +972,14 @@
             <p class="form-hint mb-4">We will edit it again with the new recording.</p>
             ${recordButtons('Record now', false)}
           </details>` : ''}`;
+    } else if (stage === 'editing' && !post.talk) {
+      body = `
+        <div class="card">
+          <h2 class="card-title">${clipsIn}</h2>
+          <p class="mb-4">We are finishing the video now. It will show up here when it is ready.</p>
+          ${uploadClips}
+        </div>
+        <div class="mt-4">${exampleCard}</div>`;
     } else if (stage === 'editing') {
       body = `
         <div class="card">
@@ -987,12 +1003,17 @@
         </div>
         <div class="card mt-4">
           <h2 class="card-title">3. Your part</h2>
-          <h3>Film</h3>
+          <h3>${post.shots ? 'Before you start' : 'Film'}</h3>
           <ol class="tips">${(post.film || []).map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ol>
+          ${(post.shots || []).map(shot => `
+            <h3>${escapeHtml(shot.title)}</h3>
+            ${shot.posterUrl ? `<img class="shot" src="${shot.posterUrl}" alt="What you should see on your screen" loading="lazy">` : ''}
+            <ol class="tips">${shot.steps.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ol>`).join('')}
+          ${post.check?.length ? `<h3>Watch it back before you leave</h3><ul class="tips">${post.check.map(c => `<li>${escapeHtml(c)}</li>`).join('')}</ul>` : ''}
           <h3>Say</h3>
           ${post.script?.length
             ? `<div class="script">${post.script.map(l => `<p>${escapeHtml(l.say)}</p>`).join('')}</div><p class="form-hint mb-4">Your own words are fine. Change anything that is not true.</p>${recordButtons('Record now', true)}`
-            : '<p class="mb-4">Nothing. There is no talking in this one.</p><button type="button" class="btn btn-primary btn-block" data-do="upload">Upload your clip</button>'}
+            : `<p class="mb-4">Nothing. There is no talking in this one.</p>${post.shots ? `${clipCount ? `<p class="mb-4">${clipsIn}</p>` : ''}${uploadClips}` : '<button type="button" class="btn btn-primary btn-block" data-do="upload">Upload your clip</button>'}`}
           <p class="form-hint mt-4">Then you are done. We finish the video, and it shows up here for you to post.</p>
         </div>
         ${post.backup?.length ? `
@@ -1032,7 +1053,12 @@
     const on = (name, run) => $$(`#postBody [data-do="${name}"]`).forEach(btn => btn.addEventListener('click', () => run(btn)));
     on('record', () => openRecorder(post.script?.map(l => l.say)));
     on('record-backup', () => openRecorder(post.backup));
-    on('upload', () => $('#talkInput').click());
+    const choose = clips => {
+      choosingClips = $('#talkInput').multiple = clips;
+      $('#talkInput').click();
+    };
+    on('upload', () => choose(false));
+    on('upload-clips', () => choose(true));
     on('caption', () => copyCaption(post.caption));
     on('save', btn => saveFile(post, btn));
     on('cover', btn => saveFile(post, btn, true));
@@ -1100,14 +1126,15 @@
     }
   }
 
-  async function uploadTalk(file) {
-    const type = file.type.split(';')[0] || (/\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4');
-    if (file.size > 500 * 1024 * 1024) {
-      showToast('That video is over 500MB. Record in 1080p instead of 4K and try again.', 'error', true);
-      return;
-    }
-    await uploads.add([new File([file], file.name, { type })], { postId: currentPost.id });
-    showToast('Sending your recording. You can keep using the admin.', 'success');
+  async function uploadTalk(files, clip = false) {
+    const tooBig = files.filter(file => file.size > 500 * 1024 * 1024), accepted = files.filter(file => !tooBig.includes(file));
+    if (tooBig.length) showToast(`Not added, over 500MB: ${tooBig.map(file => file.name).join(', ')}. Record in 1080p instead of 4K and try again.`, 'error', true);
+    if (!accepted.length) return;
+    await uploads.add(accepted.map(file => {
+      const type = file.type.split(';')[0] || (/\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4');
+      return new File([file], file.name, { type });
+    }), { postId: currentPost.id, ...(clip && { clip }) });
+    showToast(`Sending your ${clip ? 'clips' : 'recording'}. You can keep using the admin.`, 'success');
   }
 
   // Talking head recorder
@@ -1538,8 +1565,8 @@
 
     // Posts
     $('#talkInput').addEventListener('change', () => {
-      const [file] = $('#talkInput').files;
-      if (file) uploadTalk(file);
+      const files = [...$('#talkInput').files];
+      if (files.length) uploadTalk(files, choosingClips);
       $('#talkInput').value = '';
     });
     $('#recorderToggle').addEventListener('click', () => {
@@ -1554,7 +1581,7 @@
     $('#recorderRetake').addEventListener('click', readyToRecord);
     $('#recorderUse').addEventListener('click', async () => {
       const take = recording;
-      await uploadTalk(new File([take], 'talk', { type: take.type }));
+      await uploadTalk([new File([take], 'talk', { type: take.type })]);
       closeRecorder();
     });
     $('#recorderClose').addEventListener('click', () => {

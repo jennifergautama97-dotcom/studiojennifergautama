@@ -72,6 +72,14 @@ export interface PostExample {
   posterPathname?: string;
 }
 
+// One phone position, with a picture of what she should see on the screen
+export interface PostShot {
+  title: string;
+  steps: string[];
+  posterUrl?: string;
+  posterPathname?: string;
+}
+
 export interface PostComment {
   id: string;
   text: string;
@@ -101,12 +109,17 @@ export interface Video {
   // An honest word on what we have made so far, and what she films for it
   soFar?: string;
   film?: string[];
+  shots?: PostShot[];
+  // What she looks at before leaving the place, while she can still film it again
+  check?: string[];
   // What she says to the camera instead, when the clip cannot be filmed any more
   backup?: string[];
   onHold?: boolean;
   posterUrl?: string;
   posterPathname?: string;
   talk?: VideoFile;
+  // What she films for `shots`, in the order the files arrive
+  clips?: VideoFile[];
   final?: VideoFile;
   comments?: PostComment[];
   posted: boolean;
