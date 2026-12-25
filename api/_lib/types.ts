@@ -84,6 +84,8 @@ export interface Video {
   updateIds: string[];
   // What Jennifer says, with the second each line starts at in the story video
   script?: { at: number; say: string }[];
+  // Set when the first video is someone else's reel to copy the format of, so it is never offered to post
+  exampleUrl?: string;
   posterUrl?: string;
   posterPathname?: string;
   talk?: VideoFile;

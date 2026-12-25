@@ -923,10 +923,13 @@
       <div class="video-caption">${escapeHtml(post.caption)}</div>
       <label class="video-posted"><input type="checkbox" ${post.posted ? 'checked' : ''}> I have posted this</label>
       <p class="form-hint">${removalNote(post)}</p>`;
+    const exampleLink = post.exampleUrl ? `
+      <a class="btn btn-secondary btn-block mt-4" href="${escapeHtml(post.exampleUrl)}" target="_blank" rel="noopener">Open in Instagram</a>` : '';
     const storyVideo = `
       <details class="card mt-4">
-        <summary class="card-title">The first video, without you</summary>
+        <summary class="card-title">${post.exampleUrl ? 'The reel to copy' : 'The first video, without you'}</summary>
         ${videoTag(post.url, post.posterUrl)}
+        ${exampleLink}
       </details>`;
 
     let body;
@@ -963,8 +966,9 @@
     } else {
       body = `
         <div class="card">
-          <h2 class="card-title">1. Watch the video</h2>
+          <h2 class="card-title">1. ${post.exampleUrl ? 'Watch the reel to copy' : 'Watch the video'}</h2>
           ${videoTag(post.url, post.posterUrl)}
+          ${exampleLink}
         </div>
         ${script}
         <div class="card mt-4">
@@ -977,10 +981,11 @@
           </ul>
           ${recordButtons('Record now', true)}
         </div>
-        <details class="card mt-4">
-          <summary class="card-title">Post it without you</summary>
-          ${saveAndPost('Save this video')}
-        </details>`;
+        ${post.exampleUrl ? '' : `
+          <details class="card mt-4">
+            <summary class="card-title">Post it without you</summary>
+            ${saveAndPost('Save this video')}
+          </details>`}`;
     }
     $('#postBody').innerHTML = body + commentsCard(post);
 
@@ -1005,7 +1010,7 @@
         <h2 class="card-title">Changes or ideas?</h2>
         ${comments.map(c => `
           <div class="comment">
-            <p>${escapeHtml(c.text)}</p>
+            <p>${escapeHtml(c.text).replace(/https:\/\/[^\s<>"']+/g, '<a href="$&" target="_blank" rel="noopener">$&</a>')}</p>
             <span class="form-hint">${shortDate(c.createdAt)}</span>
           </div>`).join('')}
         <form id="commentForm">

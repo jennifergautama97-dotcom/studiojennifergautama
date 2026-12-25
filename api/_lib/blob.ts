@@ -675,7 +675,7 @@ export async function setVideoFile(
   id: string,
   part: 'story' | 'talk' | 'final',
   file: Omit<VideoFile, 'addedAt'> | null,
-  details: Partial<Pick<Video, 'title' | 'caption' | 'projectIds' | 'updateIds' | 'script' | 'posterUrl' | 'posterPathname'>> = {}
+  details: Partial<Pick<Video, 'title' | 'caption' | 'projectIds' | 'updateIds' | 'script' | 'exampleUrl' | 'posterUrl' | 'posterPathname'>> = {}
 ): Promise<Video | null> {
   let replaced: (string | undefined)[] = [];
   const video = await changeAdminData(data => {
