@@ -818,12 +818,7 @@
   let currentPost = null;
   let choosingClips = false;
 
-  const stages = {
-    record: { label: 'Record yourself', step: 2 },
-    editing: { label: 'Being edited', step: 3 },
-    ready: { label: 'Ready to post', step: 4 },
-    posted: { label: 'Posted', step: 5 }
-  };
+  const stageSteps = { record: 2, editing: 3, ready: 4, posted: 5 };
 
   function postStage(v) {
     if (v.posted) return 'posted';
@@ -832,6 +827,20 @@
     if (v.final && sent.every(file => v.final.addedAt > file.addedAt)) return 'ready';
     // With clips to film, it stays her turn until there is one for every angle
     return v.talk || (v.clips?.length && v.clips.length >= (v.shots?.length || 0)) ? 'editing' : 'record';
+  }
+
+  // The bubble that says what a post is waiting for, in the list and on its page
+  function statusBubble(v) {
+    const stage = postStage(v);
+    const bubble = (look, label) => `<span class="post-status stage-${look}">${label}</span>`;
+    if (stage === 'posted') return bubble(stage, 'Posted');
+    if (stage === 'editing') return bubble(stage, 'Waiting for our final edit');
+    if (v.onHold) return bubble('hold', 'On hold');
+    if (stage === 'ready') return bubble(stage, 'Ready for you to post');
+    if (!v.example || v.script?.length) return bubble(stage, 'Waiting for your recording');
+    const sent = v.clips?.length || 0;
+    const left = (v.shots?.length || 1) - sent;
+    return bubble(stage, sent ? `Waiting for ${left} more clip${left === 1 ? '' : 's'}` : `Waiting for your clip${left === 1 ? '' : 's'}`);
   }
 
   async function fetchPosts() {
@@ -866,7 +875,7 @@
           ${v.posterUrl ? `<img class="post-thumb" src="${v.posterUrl}" alt="" loading="lazy">` : '<div class="post-thumb"></div>'}
           <div class="post-row-text">
             <div class="project-name">${escapeHtml(v.title)}</div>
-            <span class="badge stage-${postStage(v)}">${waiting.includes(v) && v.onHold ? 'Nothing to do' : v.example && !v.script?.length && postStage(v) === 'record' ? (v.shots ? `Film ${v.shots.length} angles` : 'Film one clip') : stages[postStage(v)].label}</span>
+            ${statusBubble(v)}
           </div>
           <span class="post-arrow" aria-hidden="true">›</span>
         </a>
@@ -883,6 +892,7 @@
   async function openPost(id) {
     showView('post');
     $('#postTitle').textContent = '';
+    $('#postStatus').innerHTML = '';
     $('#postSteps').innerHTML = '';
     $('#postBody').innerHTML = '';
     try {
@@ -906,8 +916,9 @@
   function renderPost(post) {
     currentPost = post;
     const stage = postStage(post);
-    const { step } = stages[stage];
+    const step = stageSteps[stage];
     $('#postTitle').textContent = post.title;
+    $('#postStatus').innerHTML = statusBubble(post);
     $('#postSteps').innerHTML = ['Watch', 'Record', 'We edit', 'Post'].map((name, i) => `
       <li class="${i + 1 < step ? 'done' : i + 1 === step ? 'now' : ''}" ${i + 1 === step ? 'aria-current="step"' : ''}>${name}</li>
     `).join('');
